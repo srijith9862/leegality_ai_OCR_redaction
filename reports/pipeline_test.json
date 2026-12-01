@@ -1,0 +1,32 @@
+{
+  "split": "test",
+  "pages": 100,
+  "labelled_words": 2356,
+  "engine_words": 2714,
+  "iou_threshold": 0.5,
+  "detection": {
+    "precision": 83.9,
+    "recall": 96.65,
+    "f1": 89.82
+  },
+  "detection_and_exact_text": {
+    "precision": 78.59,
+    "recall": 90.53,
+    "f1": 84.14
+  },
+  "redaction": {
+    "words_measured": 2356,
+    "words_not_fully_covered": 14,
+    "words_not_fully_covered_percent": 0.59,
+    "words_untouched": 3,
+    "pages_with_a_word_not_fully_covered": 9,
+    "mean_page_masked_percent": 13.8,
+    "max_page_masked_percent": 40.5,
+    "pages_with_warning": 0
+  },
+  "seconds_per_page": {
+    "p50": 5.145,
+    "p95": 8.193
+  },
+  "limits": "CORD does not label all visible text. Precision may look too low, and redaction coverage cannot show missed text that has no label."
+}
