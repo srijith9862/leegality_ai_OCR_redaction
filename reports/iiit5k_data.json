@@ -1,0 +1,20 @@
+{
+  "seed": 20261201,
+  "counts": {
+    "train": 1800,
+    "val": 200,
+    "test": 3000
+  },
+  "labels_with_lowercase": 2148,
+  "non_alphanumeric_characters": [],
+  "longest_label": 22,
+  "exact_duplicate_groups": 1,
+  "exact_duplicates_across_splits": 0,
+  "near_duplicates_checked": false,
+  "official_train_test_overlap_by_filename_prefix": {
+    "prefixes": 509,
+    "official_train_crops": 1721,
+    "test_crops": 2067,
+    "test_crops_with_unseen_prefix": 933
+  }
+}

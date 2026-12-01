@@ -1,0 +1,55 @@
+{
+  "source": "naver-clova-ix/cord-v2",
+  "licence": "CC BY 4.0",
+  "train_note": "first of four training files only",
+  "near_duplicates_checked": false,
+  "splits": {
+    "train": {
+      "pages": 200,
+      "words": 4640,
+      "empty_text": 0,
+      "text_with_spaces": 92,
+      "longer_than_32": 0,
+      "with_lowercase": 1003,
+      "with_digit": 2250,
+      "empty_box": 0,
+      "outside_image": 0,
+      "outside_vocab_words": 0,
+      "longest_side_median": 1296,
+      "longest_side_max": 4096,
+      "outside_vocab_characters": {}
+    },
+    "val": {
+      "pages": 100,
+      "words": 2186,
+      "empty_text": 0,
+      "text_with_spaces": 50,
+      "longer_than_32": 0,
+      "with_lowercase": 585,
+      "with_digit": 1036,
+      "empty_box": 0,
+      "outside_image": 0,
+      "outside_vocab_words": 0,
+      "longest_side_median": 1296,
+      "longest_side_max": 4224,
+      "outside_vocab_characters": {}
+    },
+    "test": {
+      "pages": 100,
+      "words": 2356,
+      "empty_text": 0,
+      "text_with_spaces": 36,
+      "longer_than_32": 0,
+      "with_lowercase": 595,
+      "with_digit": 1115,
+      "empty_box": 0,
+      "outside_image": 3,
+      "outside_vocab_words": 0,
+      "longest_side_median": 1296,
+      "longest_side_max": 4096,
+      "outside_vocab_characters": {}
+    }
+  },
+  "exact_duplicate_groups": 1,
+  "exact_duplicates_across_splits": []
+}

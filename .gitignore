@@ -1,0 +1,29 @@
+# Private material: never commit or package
+*.pdf
+PLAN.md
+
+# Environments, secrets and local tooling
+.venv*/
+.env
+.env.*
+.claude/
+
+# Data and generated files
+/data/
+/outputs/
+/dist/
+*.zip
+*_text.json
+*_redacted.png
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+.pytest_cache/
+
+# Recreate with: python -m training.export_onnx
+# Both must still be included in the submission ZIP.
+/models/*.onnx
+/checkpoints/

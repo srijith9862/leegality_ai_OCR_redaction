@@ -1,0 +1,18 @@
+# Tested with Python 3.14 on Windows, CPU only.
+# The extra index provides CPU builds of PyTorch.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# Runtime
+numpy==2.5.4
+onnxruntime==1.32.0
+opencv-python==5.1.0.95
+pyclipper==1.4.0
+
+# Training, evaluation and export
+torch==2.15.0
+torchvision==0.29.2
+python-doctr==1.2.0
+onnx==1.23.2
+onnxscript==0.7.2
+pillow==13.0.0
+pyarrow==26.0.1

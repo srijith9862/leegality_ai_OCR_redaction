@@ -1,0 +1,81 @@
+{
+  "versions": {
+    "torch": "2.15.0+cpu",
+    "onnxruntime": "1.32.0",
+    "opencv": "5.1.0"
+  },
+  "max_box_shift_allowed_px": 1.0,
+  "config": {
+    "checksums_match": {
+      "detector": true,
+      "recogniser": true
+    },
+    "passed": true
+  },
+  "detector": {
+    "validation_pages": 12,
+    "comparisons": {
+      "original_vs_reparameterised": {
+        "max_abs_difference": 8.624792098999023e-05,
+        "mean_abs_difference": 1.6437082805964565e-09,
+        "pixels_changed_at_0.1": 0,
+        "pixels_changed_at_0.05": 0,
+        "boxes": 258,
+        "pages_with_unmatched_boxes": 0,
+        "max_box_shift_px": 0.0,
+        "passed": true
+      },
+      "original_vs_onnx_batch_1": {
+        "max_abs_difference": 8.827447891235352e-05,
+        "mean_abs_difference": 1.603285393336762e-09,
+        "pixels_changed_at_0.1": 0,
+        "pixels_changed_at_0.05": 0,
+        "boxes": 258,
+        "pages_with_unmatched_boxes": 0,
+        "max_box_shift_px": 0.0,
+        "passed": true
+      },
+      "original_vs_onnx_batch_2": {
+        "max_abs_difference": 8.827447891235352e-05,
+        "mean_abs_difference": 1.603285393336762e-09,
+        "pixels_changed_at_0.1": 0,
+        "pixels_changed_at_0.05": 0,
+        "boxes": 258,
+        "pages_with_unmatched_boxes": 0,
+        "max_box_shift_px": 0.0,
+        "passed": true
+      },
+      "original_vs_onnx_batch_3": {
+        "max_abs_difference": 8.827447891235352e-05,
+        "mean_abs_difference": 1.603285393336762e-09,
+        "pixels_changed_at_0.1": 0,
+        "pixels_changed_at_0.05": 0,
+        "boxes": 258,
+        "pages_with_unmatched_boxes": 0,
+        "max_box_shift_px": 0.0,
+        "passed": true
+      }
+    },
+    "passed": true
+  },
+  "recogniser": {
+    "validation_crops": 400,
+    "non_empty_predictions": 400,
+    "batches": {
+      "1": {
+        "max_abs_logit_difference": 0.000522613525390625,
+        "different_text": 0
+      },
+      "7": {
+        "max_abs_logit_difference": 0.000522613525390625,
+        "different_text": 0
+      },
+      "64": {
+        "max_abs_logit_difference": 0.000522613525390625,
+        "different_text": 0
+      }
+    },
+    "passed": true
+  },
+  "passed": true
+}
