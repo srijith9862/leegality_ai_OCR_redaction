@@ -124,6 +124,11 @@ See the [architecture guide](docs/architecture.md) for more details.
 Tested with **Python 3.14.6 on Windows 11**. Python 3.12 or later should be supported,
 but other versions have not been tested. Run these commands from this folder.
 
+**On Windows, extract the ZIP to a short path, such as `C:\ocr`.** Some package files
+have long names. In a long path, installation can stop with an `OSError` that mentions
+Windows Long Path support. If this happens, move the project to a shorter path, delete
+`.venv`, and run the commands again.
+
 **Windows (PowerShell):**
 
 ```powershell
