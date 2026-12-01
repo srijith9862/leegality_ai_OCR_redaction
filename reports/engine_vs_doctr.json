@@ -1,0 +1,164 @@
+{
+  "validation_pages": 100,
+  "doctr_boxes": 2442,
+  "engine_boxes": 2447,
+  "boxes_matched_iou_0.9": 2331,
+  "crops": 2442,
+  "same_text_on_same_crops": 2417,
+  "wide_crops": 3,
+  "same_text_on_wide_crops": 3,
+  "mean_iou": 0.9845,
+  "min_iou": 0.0,
+  "different_text": [
+    {
+      "page": "val/0004",
+      "wide": false,
+      "doctr": "1818818",
+      "engine": "181818"
+    },
+    {
+      "page": "val/0005",
+      "wide": false,
+      "doctr": "AAT",
+      "engine": "AMT"
+    },
+    {
+      "page": "val/0005",
+      "wide": false,
+      "doctr": "8,000",
+      "engine": "8.000"
+    },
+    {
+      "page": "val/0007",
+      "wide": false,
+      "doctr": "cash:",
+      "engine": "casha"
+    },
+    {
+      "page": "val/0007",
+      "wide": false,
+      "doctr": "iti",
+      "engine": "ttt"
+    },
+    {
+      "page": "val/0007",
+      "wide": false,
+      "doctr": "La",
+      "engine": "a"
+    },
+    {
+      "page": "val/0012",
+      "wide": false,
+      "doctr": "HEN",
+      "engine": "Han"
+    },
+    {
+      "page": "val/0049",
+      "wide": false,
+      "doctr": "P",
+      "engine": "1"
+    },
+    {
+      "page": "val/0051",
+      "wide": false,
+      "doctr": "E",
+      "engine": ""
+    },
+    {
+      "page": "val/0058",
+      "wide": false,
+      "doctr": "a",
+      "engine": ""
+    },
+    {
+      "page": "val/0058",
+      "wide": false,
+      "doctr": "ntt",
+      "engine": "nt"
+    },
+    {
+      "page": "val/0059",
+      "wide": false,
+      "doctr": "sapes",
+      "engine": "saBes"
+    },
+    {
+      "page": "val/0071",
+      "wide": false,
+      "doctr": "",
+      "engine": "E"
+    },
+    {
+      "page": "val/0078",
+      "wide": false,
+      "doctr": "",
+      "engine": "t"
+    },
+    {
+      "page": "val/0084",
+      "wide": false,
+      "doctr": "a",
+      "engine": "-"
+    },
+    {
+      "page": "val/0090",
+      "wide": false,
+      "doctr": "CNEAXY",
+      "engine": "CHNEAXE"
+    },
+    {
+      "page": "val/0090",
+      "wide": false,
+      "doctr": "S7",
+      "engine": "S"
+    },
+    {
+      "page": "val/0090",
+      "wide": false,
+      "doctr": "417",
+      "engine": "412"
+    },
+    {
+      "page": "val/0090",
+      "wide": false,
+      "doctr": "",
+      "engine": "-"
+    },
+    {
+      "page": "val/0090",
+      "wide": false,
+      "doctr": "Qer",
+      "engine": "Oe"
+    },
+    {
+      "page": "val/0090",
+      "wide": false,
+      "doctr": "ATP",
+      "engine": "AT7"
+    },
+    {
+      "page": "val/0093",
+      "wide": false,
+      "doctr": "-5",
+      "engine": "-"
+    },
+    {
+      "page": "val/0093",
+      "wide": false,
+      "doctr": "a",
+      "engine": ""
+    },
+    {
+      "page": "val/0094",
+      "wide": false,
+      "doctr": "Titi",
+      "engine": "Tit"
+    },
+    {
+      "page": "val/0098",
+      "wide": false,
+      "doctr": "-",
+      "engine": ""
+    }
+  ]
+}

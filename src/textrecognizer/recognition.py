@@ -67,9 +67,13 @@ class OnnxTextRecogniser:
                     for part in parts[start : start + self.batch_size]
                 ]
             )
-            logits = self._session.run(None, {"pixels": pixels})[0]
+            logits = self._infer(pixels)
             readings.extend(decode_ctc(logits, self.config.vocab, self.config.blank_index))
         return readings
+
+    def _infer(self, pixels: np.ndarray) -> np.ndarray:
+        """Run the model. Training replaces this to score PyTorch models the same way."""
+        return self._session.run(None, {"pixels": pixels})[0]
 
 
 def extract_crop(image: np.ndarray, box: np.ndarray) -> np.ndarray:

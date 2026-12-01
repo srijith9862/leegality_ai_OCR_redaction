@@ -16,3 +16,4 @@ onnx==1.23.2
 onnxscript==0.7.2
 pillow==13.0.0
 pyarrow==26.0.1
+rapidfuzz==3.14.6
