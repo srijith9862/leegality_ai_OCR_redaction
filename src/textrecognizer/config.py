@@ -36,20 +36,24 @@ class RecogniserConfig:
 
 @dataclass(frozen=True)
 class RedactionSettings:
-    """Starting values, to be tuned on validation pages on Day 4.
+    """Defaults chosen on CORD validation pages.
 
-    On CORD validation, lowering the detection threshold made almost no difference,
-    while many boxes were too tight. ``expand_ratio`` is therefore the main setting.
+    See ``reports/redaction_tuning.json`` and ``reports/redaction_comparison.json``.
+    Lowering the detection threshold made almost no difference. Larger margins helped
+    most. The rotated and padded views found more missed text, but take extra time. Tiles
+    and extra views during repeat checks helped too little for the time they added.
     """
 
     threshold: float = 0.05
-    expand_ratio: float = 0.20  # of the box height, added to every side
+    expand_ratio: float = 0.30  # of the box height, added to every side
     min_expand: int = 2  # pixels
     inpaint_radius: int = 3
     extra_passes: int = 2
     # Extra checks for text the normal check may miss: "rotated", "padded" or "tiles".
-    # Each one also runs during every repeat check, so it adds to the processing time.
-    views: tuple[str, ...] = ()
+    # They run once before redaction, so each one adds to the processing time.
+    views: tuple[str, ...] = ("rotated", "padded")
+    # Also use the extra checks in every repeat check. This is slower.
+    recheck_with_views: bool = False
 
     def __post_init__(self) -> None:
         unknown = set(self.views) - {"rotated", "padded", "tiles"}

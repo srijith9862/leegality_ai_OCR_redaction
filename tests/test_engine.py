@@ -242,6 +242,8 @@ class EngineTests(unittest.TestCase):
         self.box = np.array([[0.25, 0.4, 0.75, 0.6]])
 
     def engine(self, detector, *texts, **settings) -> OCREngine:
+        # Turn off extra views by default, so each test controls every detector result.
+        settings.setdefault("redaction", RedactionSettings(views=()))
         return OCREngine(detector, FakeRecogniser(*texts), EngineSettings(**settings))
 
     def test_result_fields_box_order_and_original_image(self):
@@ -280,7 +282,7 @@ class EngineTests(unittest.TestCase):
         found = Detection(self.box, np.concatenate([self.box, self.box]))
         detector = FakeDetector(found)
         result = self.engine(
-            detector, "x", redaction=RedactionSettings(extra_passes=2)
+            detector, "x", redaction=RedactionSettings(extra_passes=2, views=())
         ).process(self.image)
         # One initial detection, then one check after each of the three inpaintings.
         self.assertEqual(len(detector.images), 4)
@@ -315,11 +317,33 @@ class EngineTests(unittest.TestCase):
         self.assertTrue((result.redaction_mask[changed] == 255).all())
         self.assertTrue((result.redaction_mask[40:60, 50:150] == 255).all())
 
-    def test_extra_views_run_before_and_after_redaction(self):
+    def test_repeat_check_only_grows_the_region_found_again(self):
+        first = np.array([[0.25, 0.4, 0.5, 0.6]])  # 20 pixels high, so a 4-pixel margin
+        second = np.array([[0.75, 0.4, 0.85, 0.6]])  # also 20 pixels on its shorter side
+        both = np.concatenate([first, second])
+        detector = FakeDetector(Detection(EMPTY, both), Detection(EMPTY, second), NOTHING)
+        settings = RedactionSettings(expand_ratio=0.2, views=())
+        mask = self.engine(detector, redaction=settings).process(self.image).redaction_mask
+        self.assertTrue(mask[50, 46] and not mask[50, 45])  # still 4 pixels
+        self.assertTrue(mask[50, 142] and not mask[50, 141])  # now 8 pixels
+
+    def test_default_settings_match_the_validation_results(self):
+        settings = RedactionSettings()
+        self.assertEqual(settings.views, ("rotated", "padded"))
+        self.assertEqual(settings.expand_ratio, 0.3)
+        self.assertFalse(settings.recheck_with_views)
+
+    def test_extra_views_are_optional_for_repeat_checks(self):
         detector = FakeDetector(NOTHING)
-        settings = RedactionSettings(views=("rotated", "padded", "tiles"))
+        views = ("rotated", "padded", "tiles")
+        settings = RedactionSettings(views=views)
         self.engine(detector, redaction=settings).process(self.image)
-        # Normal + rotated + padded + 4 tiles = 7 checks, before and after redaction.
+        # Normal + rotated + padded + 4 tiles = 7 checks, then 1 normal repeat check.
+        self.assertEqual(len(detector.images), 8)
+
+        detector = FakeDetector(NOTHING)
+        settings = RedactionSettings(views=views, recheck_with_views=True)
+        self.engine(detector, redaction=settings).process(self.image)
         self.assertEqual(len(detector.images), 14)
         with self.assertRaises(ValueError):
             RedactionSettings(views=("unknown",))

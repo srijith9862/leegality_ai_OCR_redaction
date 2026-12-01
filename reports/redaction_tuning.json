@@ -1,0 +1,776 @@
+{
+  "validation_pages": 100,
+  "fully_covered_means_at_least": 0.995,
+  "untouched_means_less_than": 0.1,
+  "minimum_expansion_px": 2,
+  "mean_seconds_per_page_for_each_check": {
+    "base@0.1": 1.222,
+    "base@0.05": 1.212,
+    "base@0.02": 1.214,
+    "rotated": 1.232,
+    "padded": 1.262,
+    "tiles": 4.853
+  },
+  "results": [
+    {
+      "sources": [
+        "base@0.1"
+      ],
+      "expand_ratio": 0.0,
+      "words": 2186,
+      "words_not_fully_covered": 1355,
+      "words_not_fully_covered_percent": 61.99,
+      "words_untouched": 6,
+      "pages_with_a_word_not_fully_covered": 100,
+      "mean_page_masked_percent": 7.01,
+      "max_page_masked_percent": 19.46,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.1"
+      ],
+      "expand_ratio": 0.1,
+      "words": 2186,
+      "words_not_fully_covered": 582,
+      "words_not_fully_covered_percent": 26.62,
+      "words_untouched": 6,
+      "pages_with_a_word_not_fully_covered": 91,
+      "mean_page_masked_percent": 7.86,
+      "max_page_masked_percent": 20.14,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.1"
+      ],
+      "expand_ratio": 0.2,
+      "words": 2186,
+      "words_not_fully_covered": 62,
+      "words_not_fully_covered_percent": 2.84,
+      "words_untouched": 6,
+      "pages_with_a_word_not_fully_covered": 30,
+      "mean_page_masked_percent": 9.25,
+      "max_page_masked_percent": 23.37,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.1"
+      ],
+      "expand_ratio": 0.3,
+      "words": 2186,
+      "words_not_fully_covered": 16,
+      "words_not_fully_covered_percent": 0.73,
+      "words_untouched": 5,
+      "pages_with_a_word_not_fully_covered": 13,
+      "mean_page_masked_percent": 10.64,
+      "max_page_masked_percent": 26.84,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.1"
+      ],
+      "expand_ratio": 0.4,
+      "words": 2186,
+      "words_not_fully_covered": 13,
+      "words_not_fully_covered_percent": 0.59,
+      "words_untouched": 5,
+      "pages_with_a_word_not_fully_covered": 11,
+      "mean_page_masked_percent": 11.98,
+      "max_page_masked_percent": 30.28,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.05"
+      ],
+      "expand_ratio": 0.0,
+      "words": 2186,
+      "words_not_fully_covered": 1344,
+      "words_not_fully_covered_percent": 61.48,
+      "words_untouched": 6,
+      "pages_with_a_word_not_fully_covered": 100,
+      "mean_page_masked_percent": 7.03,
+      "max_page_masked_percent": 19.46,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.05"
+      ],
+      "expand_ratio": 0.1,
+      "words": 2186,
+      "words_not_fully_covered": 576,
+      "words_not_fully_covered_percent": 26.35,
+      "words_untouched": 6,
+      "pages_with_a_word_not_fully_covered": 91,
+      "mean_page_masked_percent": 7.88,
+      "max_page_masked_percent": 20.14,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.05"
+      ],
+      "expand_ratio": 0.2,
+      "words": 2186,
+      "words_not_fully_covered": 59,
+      "words_not_fully_covered_percent": 2.7,
+      "words_untouched": 6,
+      "pages_with_a_word_not_fully_covered": 29,
+      "mean_page_masked_percent": 9.28,
+      "max_page_masked_percent": 23.43,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.05"
+      ],
+      "expand_ratio": 0.3,
+      "words": 2186,
+      "words_not_fully_covered": 15,
+      "words_not_fully_covered_percent": 0.69,
+      "words_untouched": 5,
+      "pages_with_a_word_not_fully_covered": 12,
+      "mean_page_masked_percent": 10.66,
+      "max_page_masked_percent": 26.91,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.05"
+      ],
+      "expand_ratio": 0.4,
+      "words": 2186,
+      "words_not_fully_covered": 13,
+      "words_not_fully_covered_percent": 0.59,
+      "words_untouched": 5,
+      "pages_with_a_word_not_fully_covered": 11,
+      "mean_page_masked_percent": 12.01,
+      "max_page_masked_percent": 30.35,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.02"
+      ],
+      "expand_ratio": 0.0,
+      "words": 2186,
+      "words_not_fully_covered": 1323,
+      "words_not_fully_covered_percent": 60.52,
+      "words_untouched": 6,
+      "pages_with_a_word_not_fully_covered": 100,
+      "mean_page_masked_percent": 7.06,
+      "max_page_masked_percent": 19.58,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.02"
+      ],
+      "expand_ratio": 0.1,
+      "words": 2186,
+      "words_not_fully_covered": 555,
+      "words_not_fully_covered_percent": 25.39,
+      "words_untouched": 6,
+      "pages_with_a_word_not_fully_covered": 91,
+      "mean_page_masked_percent": 7.9,
+      "max_page_masked_percent": 20.26,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.02"
+      ],
+      "expand_ratio": 0.2,
+      "words": 2186,
+      "words_not_fully_covered": 56,
+      "words_not_fully_covered_percent": 2.56,
+      "words_untouched": 6,
+      "pages_with_a_word_not_fully_covered": 29,
+      "mean_page_masked_percent": 9.31,
+      "max_page_masked_percent": 23.5,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.02"
+      ],
+      "expand_ratio": 0.3,
+      "words": 2186,
+      "words_not_fully_covered": 15,
+      "words_not_fully_covered_percent": 0.69,
+      "words_untouched": 5,
+      "pages_with_a_word_not_fully_covered": 12,
+      "mean_page_masked_percent": 10.7,
+      "max_page_masked_percent": 26.99,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.02"
+      ],
+      "expand_ratio": 0.4,
+      "words": 2186,
+      "words_not_fully_covered": 13,
+      "words_not_fully_covered_percent": 0.59,
+      "words_untouched": 5,
+      "pages_with_a_word_not_fully_covered": 11,
+      "mean_page_masked_percent": 12.04,
+      "max_page_masked_percent": 30.46,
+      "new_areas_found_by_views": 0
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated"
+      ],
+      "expand_ratio": 0.0,
+      "words": 2186,
+      "words_not_fully_covered": 1084,
+      "words_not_fully_covered_percent": 49.59,
+      "words_untouched": 1,
+      "pages_with_a_word_not_fully_covered": 99,
+      "mean_page_masked_percent": 7.58,
+      "max_page_masked_percent": 20.35,
+      "new_areas_found_by_views": 189
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated"
+      ],
+      "expand_ratio": 0.1,
+      "words": 2186,
+      "words_not_fully_covered": 428,
+      "words_not_fully_covered_percent": 19.58,
+      "words_untouched": 1,
+      "pages_with_a_word_not_fully_covered": 83,
+      "mean_page_masked_percent": 8.46,
+      "max_page_masked_percent": 21.19,
+      "new_areas_found_by_views": 186
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated"
+      ],
+      "expand_ratio": 0.2,
+      "words": 2186,
+      "words_not_fully_covered": 31,
+      "words_not_fully_covered_percent": 1.42,
+      "words_untouched": 1,
+      "pages_with_a_word_not_fully_covered": 22,
+      "mean_page_masked_percent": 9.92,
+      "max_page_masked_percent": 23.77,
+      "new_areas_found_by_views": 181
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated"
+      ],
+      "expand_ratio": 0.3,
+      "words": 2186,
+      "words_not_fully_covered": 8,
+      "words_not_fully_covered_percent": 0.37,
+      "words_untouched": 1,
+      "pages_with_a_word_not_fully_covered": 8,
+      "mean_page_masked_percent": 11.4,
+      "max_page_masked_percent": 27.12,
+      "new_areas_found_by_views": 174
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated"
+      ],
+      "expand_ratio": 0.4,
+      "words": 2186,
+      "words_not_fully_covered": 7,
+      "words_not_fully_covered_percent": 0.32,
+      "words_untouched": 1,
+      "pages_with_a_word_not_fully_covered": 7,
+      "mean_page_masked_percent": 12.83,
+      "max_page_masked_percent": 30.58,
+      "new_areas_found_by_views": 164
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "padded"
+      ],
+      "expand_ratio": 0.0,
+      "words": 2186,
+      "words_not_fully_covered": 870,
+      "words_not_fully_covered_percent": 39.8,
+      "words_untouched": 4,
+      "pages_with_a_word_not_fully_covered": 95,
+      "mean_page_masked_percent": 7.97,
+      "max_page_masked_percent": 20.28,
+      "new_areas_found_by_views": 194
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "padded"
+      ],
+      "expand_ratio": 0.1,
+      "words": 2186,
+      "words_not_fully_covered": 246,
+      "words_not_fully_covered_percent": 11.25,
+      "words_untouched": 4,
+      "pages_with_a_word_not_fully_covered": 68,
+      "mean_page_masked_percent": 8.92,
+      "max_page_masked_percent": 22.58,
+      "new_areas_found_by_views": 190
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "padded"
+      ],
+      "expand_ratio": 0.2,
+      "words": 2186,
+      "words_not_fully_covered": 21,
+      "words_not_fully_covered_percent": 0.96,
+      "words_untouched": 4,
+      "pages_with_a_word_not_fully_covered": 14,
+      "mean_page_masked_percent": 10.47,
+      "max_page_masked_percent": 26.8,
+      "new_areas_found_by_views": 187
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "padded"
+      ],
+      "expand_ratio": 0.3,
+      "words": 2186,
+      "words_not_fully_covered": 9,
+      "words_not_fully_covered_percent": 0.41,
+      "words_untouched": 3,
+      "pages_with_a_word_not_fully_covered": 6,
+      "mean_page_masked_percent": 12.03,
+      "max_page_masked_percent": 29.7,
+      "new_areas_found_by_views": 184
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "padded"
+      ],
+      "expand_ratio": 0.4,
+      "words": 2186,
+      "words_not_fully_covered": 7,
+      "words_not_fully_covered_percent": 0.32,
+      "words_untouched": 3,
+      "pages_with_a_word_not_fully_covered": 5,
+      "mean_page_masked_percent": 13.57,
+      "max_page_masked_percent": 32.23,
+      "new_areas_found_by_views": 180
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "tiles"
+      ],
+      "expand_ratio": 0.0,
+      "words": 2186,
+      "words_not_fully_covered": 1303,
+      "words_not_fully_covered_percent": 59.61,
+      "words_untouched": 3,
+      "pages_with_a_word_not_fully_covered": 100,
+      "mean_page_masked_percent": 7.28,
+      "max_page_masked_percent": 20.51,
+      "new_areas_found_by_views": 228
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "tiles"
+      ],
+      "expand_ratio": 0.1,
+      "words": 2186,
+      "words_not_fully_covered": 534,
+      "words_not_fully_covered_percent": 24.43,
+      "words_untouched": 3,
+      "pages_with_a_word_not_fully_covered": 89,
+      "mean_page_masked_percent": 8.14,
+      "max_page_masked_percent": 21.23,
+      "new_areas_found_by_views": 220
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "tiles"
+      ],
+      "expand_ratio": 0.2,
+      "words": 2186,
+      "words_not_fully_covered": 50,
+      "words_not_fully_covered_percent": 2.29,
+      "words_untouched": 3,
+      "pages_with_a_word_not_fully_covered": 26,
+      "mean_page_masked_percent": 9.57,
+      "max_page_masked_percent": 24.3,
+      "new_areas_found_by_views": 217
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "tiles"
+      ],
+      "expand_ratio": 0.3,
+      "words": 2186,
+      "words_not_fully_covered": 13,
+      "words_not_fully_covered_percent": 0.59,
+      "words_untouched": 3,
+      "pages_with_a_word_not_fully_covered": 11,
+      "mean_page_masked_percent": 10.99,
+      "max_page_masked_percent": 26.91,
+      "new_areas_found_by_views": 202
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "tiles"
+      ],
+      "expand_ratio": 0.4,
+      "words": 2186,
+      "words_not_fully_covered": 10,
+      "words_not_fully_covered_percent": 0.46,
+      "words_untouched": 3,
+      "pages_with_a_word_not_fully_covered": 9,
+      "mean_page_masked_percent": 12.37,
+      "max_page_masked_percent": 30.35,
+      "new_areas_found_by_views": 194
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "padded"
+      ],
+      "expand_ratio": 0.0,
+      "words": 2186,
+      "words_not_fully_covered": 672,
+      "words_not_fully_covered_percent": 30.74,
+      "words_untouched": 1,
+      "pages_with_a_word_not_fully_covered": 94,
+      "mean_page_masked_percent": 8.32,
+      "max_page_masked_percent": 20.78,
+      "new_areas_found_by_views": 341
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "padded"
+      ],
+      "expand_ratio": 0.1,
+      "words": 2186,
+      "words_not_fully_covered": 202,
+      "words_not_fully_covered_percent": 9.24,
+      "words_untouched": 1,
+      "pages_with_a_word_not_fully_covered": 64,
+      "mean_page_masked_percent": 9.29,
+      "max_page_masked_percent": 23.0,
+      "new_areas_found_by_views": 335
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "padded"
+      ],
+      "expand_ratio": 0.2,
+      "words": 2186,
+      "words_not_fully_covered": 9,
+      "words_not_fully_covered_percent": 0.41,
+      "words_untouched": 1,
+      "pages_with_a_word_not_fully_covered": 8,
+      "mean_page_masked_percent": 10.88,
+      "max_page_masked_percent": 27.13,
+      "new_areas_found_by_views": 328
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "padded"
+      ],
+      "expand_ratio": 0.3,
+      "words": 2186,
+      "words_not_fully_covered": 4,
+      "words_not_fully_covered_percent": 0.18,
+      "words_untouched": 1,
+      "pages_with_a_word_not_fully_covered": 4,
+      "mean_page_masked_percent": 12.5,
+      "max_page_masked_percent": 29.94,
+      "new_areas_found_by_views": 320
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "padded"
+      ],
+      "expand_ratio": 0.4,
+      "words": 2186,
+      "words_not_fully_covered": 4,
+      "words_not_fully_covered_percent": 0.18,
+      "words_untouched": 1,
+      "pages_with_a_word_not_fully_covered": 4,
+      "mean_page_masked_percent": 14.08,
+      "max_page_masked_percent": 32.49,
+      "new_areas_found_by_views": 308
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "tiles"
+      ],
+      "expand_ratio": 0.0,
+      "words": 2186,
+      "words_not_fully_covered": 1053,
+      "words_not_fully_covered_percent": 48.17,
+      "words_untouched": 0,
+      "pages_with_a_word_not_fully_covered": 99,
+      "mean_page_masked_percent": 7.76,
+      "max_page_masked_percent": 21.33,
+      "new_areas_found_by_views": 375
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "tiles"
+      ],
+      "expand_ratio": 0.1,
+      "words": 2186,
+      "words_not_fully_covered": 405,
+      "words_not_fully_covered_percent": 18.53,
+      "words_untouched": 0,
+      "pages_with_a_word_not_fully_covered": 79,
+      "mean_page_masked_percent": 8.66,
+      "max_page_masked_percent": 22.2,
+      "new_areas_found_by_views": 364
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "tiles"
+      ],
+      "expand_ratio": 0.2,
+      "words": 2186,
+      "words_not_fully_covered": 26,
+      "words_not_fully_covered_percent": 1.19,
+      "words_untouched": 0,
+      "pages_with_a_word_not_fully_covered": 19,
+      "mean_page_masked_percent": 10.14,
+      "max_page_masked_percent": 25.02,
+      "new_areas_found_by_views": 356
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "tiles"
+      ],
+      "expand_ratio": 0.3,
+      "words": 2186,
+      "words_not_fully_covered": 7,
+      "words_not_fully_covered_percent": 0.32,
+      "words_untouched": 0,
+      "pages_with_a_word_not_fully_covered": 7,
+      "mean_page_masked_percent": 11.64,
+      "max_page_masked_percent": 27.38,
+      "new_areas_found_by_views": 334
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "tiles"
+      ],
+      "expand_ratio": 0.4,
+      "words": 2186,
+      "words_not_fully_covered": 5,
+      "words_not_fully_covered_percent": 0.23,
+      "words_untouched": 0,
+      "pages_with_a_word_not_fully_covered": 5,
+      "mean_page_masked_percent": 13.1,
+      "max_page_masked_percent": 30.58,
+      "new_areas_found_by_views": 321
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "padded",
+        "tiles"
+      ],
+      "expand_ratio": 0.0,
+      "words": 2186,
+      "words_not_fully_covered": 853,
+      "words_not_fully_covered_percent": 39.02,
+      "words_untouched": 2,
+      "pages_with_a_word_not_fully_covered": 95,
+      "mean_page_masked_percent": 8.16,
+      "max_page_masked_percent": 21.3,
+      "new_areas_found_by_views": 409
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "padded",
+        "tiles"
+      ],
+      "expand_ratio": 0.1,
+      "words": 2186,
+      "words_not_fully_covered": 235,
+      "words_not_fully_covered_percent": 10.75,
+      "words_untouched": 2,
+      "pages_with_a_word_not_fully_covered": 66,
+      "mean_page_masked_percent": 9.13,
+      "max_page_masked_percent": 23.88,
+      "new_areas_found_by_views": 397
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "padded",
+        "tiles"
+      ],
+      "expand_ratio": 0.2,
+      "words": 2186,
+      "words_not_fully_covered": 17,
+      "words_not_fully_covered_percent": 0.78,
+      "words_untouched": 2,
+      "pages_with_a_word_not_fully_covered": 12,
+      "mean_page_masked_percent": 10.71,
+      "max_page_masked_percent": 27.99,
+      "new_areas_found_by_views": 391
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "padded",
+        "tiles"
+      ],
+      "expand_ratio": 0.3,
+      "words": 2186,
+      "words_not_fully_covered": 7,
+      "words_not_fully_covered_percent": 0.32,
+      "words_untouched": 2,
+      "pages_with_a_word_not_fully_covered": 5,
+      "mean_page_masked_percent": 12.29,
+      "max_page_masked_percent": 30.72,
+      "new_areas_found_by_views": 373
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "padded",
+        "tiles"
+      ],
+      "expand_ratio": 0.4,
+      "words": 2186,
+      "words_not_fully_covered": 4,
+      "words_not_fully_covered_percent": 0.18,
+      "words_untouched": 2,
+      "pages_with_a_word_not_fully_covered": 3,
+      "mean_page_masked_percent": 13.86,
+      "max_page_masked_percent": 33.16,
+      "new_areas_found_by_views": 361
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "padded",
+        "tiles"
+      ],
+      "expand_ratio": 0.0,
+      "words": 2186,
+      "words_not_fully_covered": 662,
+      "words_not_fully_covered_percent": 30.28,
+      "words_untouched": 0,
+      "pages_with_a_word_not_fully_covered": 94,
+      "mean_page_masked_percent": 8.48,
+      "max_page_masked_percent": 21.74,
+      "new_areas_found_by_views": 521
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "padded",
+        "tiles"
+      ],
+      "expand_ratio": 0.1,
+      "words": 2186,
+      "words_not_fully_covered": 194,
+      "words_not_fully_covered_percent": 8.87,
+      "words_untouched": 0,
+      "pages_with_a_word_not_fully_covered": 60,
+      "mean_page_masked_percent": 9.47,
+      "max_page_masked_percent": 24.24,
+      "new_areas_found_by_views": 507
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "padded",
+        "tiles"
+      ],
+      "expand_ratio": 0.2,
+      "words": 2186,
+      "words_not_fully_covered": 8,
+      "words_not_fully_covered_percent": 0.37,
+      "words_untouched": 0,
+      "pages_with_a_word_not_fully_covered": 7,
+      "mean_page_masked_percent": 11.07,
+      "max_page_masked_percent": 28.28,
+      "new_areas_found_by_views": 497
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "padded",
+        "tiles"
+      ],
+      "expand_ratio": 0.3,
+      "words": 2186,
+      "words_not_fully_covered": 3,
+      "words_not_fully_covered_percent": 0.14,
+      "words_untouched": 0,
+      "pages_with_a_word_not_fully_covered": 3,
+      "mean_page_masked_percent": 12.71,
+      "max_page_masked_percent": 30.95,
+      "new_areas_found_by_views": 474
+    },
+    {
+      "sources": [
+        "base@0.05",
+        "rotated",
+        "padded",
+        "tiles"
+      ],
+      "expand_ratio": 0.4,
+      "words": 2186,
+      "words_not_fully_covered": 2,
+      "words_not_fully_covered_percent": 0.09,
+      "words_untouched": 0,
+      "pages_with_a_word_not_fully_covered": 2,
+      "mean_page_masked_percent": 14.31,
+      "max_page_masked_percent": 33.41,
+      "new_areas_found_by_views": 458
+    }
+  ]
+}
