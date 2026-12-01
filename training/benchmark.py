@@ -3,6 +3,9 @@
 Each setup runs in its own process, so memory use and thread settings stay separate.
 Only validation data is used. Close other programs first for more reliable results.
 
+Another process prepares the test images first. Loading them needs PyTorch and docTR,
+which would make the ONNX memory results much too high.
+
 Run from the project root:
     python -m training.benchmark
 """
@@ -10,7 +13,6 @@ Run from the project root:
 from __future__ import annotations
 
 import argparse
-import itertools
 import json
 import os
 import platform
@@ -27,6 +29,7 @@ THREADS = (1, 2, 4)
 WARMUP = 3
 BATCH = 32
 INT8_RECOGNISER = Path("outputs/benchmark/recogniser.int8.onnx")
+INPUTS = Path("outputs/benchmark/inputs.npz")
 
 
 def peak_memory_mb() -> float:
@@ -58,10 +61,24 @@ def measure(run: Callable[[int], object], count: int) -> dict[str, float]:
     }
 
 
-def page_images(count: int) -> list[np.ndarray]:
-    from training.data.cord import load_pages
+def prepare_inputs(samples: int) -> None:
+    """Save the pages and word crops, so workers do not need PyTorch to load them."""
+    import itertools
 
-    return [page.image for page in itertools.islice(load_pages("val"), count)]
+    from training.data.cord import load_pages
+    from training.data.crops import load_cord
+
+    pages = itertools.islice(load_pages("val"), samples)
+    arrays = {f"page_{index}": page.image for index, page in enumerate(pages)}
+    crops = load_cord("val")[: samples * BATCH]
+    arrays |= {f"crop_{index}": crop.image for index, crop in enumerate(crops)}
+    INPUTS.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(INPUTS, **arrays)
+
+
+def load_inputs(kind: str, count: int) -> list[np.ndarray]:
+    with np.load(INPUTS) as saved:
+        return [saved[f"{kind}_{i}"] for i in range(count) if f"{kind}_{i}" in saved.files]
 
 
 def worker(part: str, backend: str, threads: int, samples: int) -> dict:
@@ -78,17 +95,15 @@ def worker(part: str, backend: str, threads: int, samples: int) -> dict:
         started = time.perf_counter()
         engine = OCREngine.from_pretrained("models", EngineSettings(threads=threads))
         load_seconds = time.perf_counter() - started
-        images = page_images(samples)
+        images = load_inputs("page", samples)
         result = measure(lambda i: engine.process(images[i]), len(images))
-        return result | _summary(load_seconds)
+        return result | _summary(load_seconds, backend)
 
     if part == "detector":
-        config, images, batch = detector, page_images(samples), 1
+        config, images, batch = detector, load_inputs("page", samples), 1
     else:
-        from training.data.crops import load_cord
-
         config, batch = recogniser, BATCH
-        images = [crop.image for crop in load_cord("val")[: samples * BATCH]]
+        images = load_inputs("crop", samples * BATCH)
     inputs = [
         np.stack(
             [
@@ -136,10 +151,13 @@ def worker(part: str, backend: str, threads: int, samples: int) -> dict:
             return session.run(None, {"pixels": pixels})
 
     load_seconds = time.perf_counter() - started
-    return measure(lambda i: infer(inputs[i]), len(inputs)) | _summary(load_seconds)
+    return measure(lambda i: infer(inputs[i]), len(inputs)) | _summary(load_seconds, backend)
 
 
-def _summary(load_seconds: float) -> dict[str, float]:
+def _summary(load_seconds: float, backend: str) -> dict[str, float]:
+    unexpected = {"torch", "doctr"} & set(sys.modules)
+    if backend != "pytorch" and unexpected:
+        raise RuntimeError(f"memory results would be wrong; also loaded: {unexpected}")
     return {"load_seconds": round(load_seconds, 2), "peak_memory_mb": peak_memory_mb()}
 
 
@@ -198,8 +216,12 @@ def compare_int8_accuracy() -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--samples", type=int, default=30)
+    parser.add_argument("--prepare", action="store_true", help="only save the test images")
     parser.add_argument("--worker", nargs=3, metavar=("PART", "BACKEND", "THREADS"))
     args = parser.parse_args()
+    if args.prepare:
+        prepare_inputs(args.samples)
+        return
     if args.worker:
         part, backend, threads = args.worker
         print(json.dumps(worker(part, backend, int(threads), args.samples)))
@@ -209,6 +231,10 @@ def main() -> None:
     import onnxruntime
     import torch
 
+    subprocess.run(
+        [sys.executable, "-m", "training.benchmark", "--prepare", "--samples", str(args.samples)],
+        check=True,
+    )
     make_int8_recogniser()
     results = []
     for threads in THREADS:
@@ -236,7 +262,8 @@ def main() -> None:
             "Detector: one 1024 x 1024 input. Model time only.",
             f"Recogniser: batches of {BATCH} crops. Model time only.",
             "Engine: one full page, including reading, redaction and repeat checks.",
-            "Peak memory is for the whole process, including libraries and test data.",
+            "Peak memory is for the whole process, including test images. ONNX tests do not load "
+            "PyTorch or docTR.",
             "PyTorch load time includes importing PyTorch and docTR.",
         ],
         "model_size_mb": {

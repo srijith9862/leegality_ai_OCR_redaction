@@ -1,0 +1,270 @@
+{
+  "cpu": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+  "physical_cores": 4,
+  "logical_cores": 8,
+  "memory_gb": 15.8,
+  "system": "Windows-11-10.0.26200-SP0",
+  "python": "3.14.6",
+  "versions": {
+    "torch": "2.15.0+cpu",
+    "onnxruntime": "1.32.0",
+    "opencv": "5.1.0"
+  },
+  "notes": [
+    "3 warm-up runs are not counted.",
+    "Detector: one 1024 x 1024 input. Model time only.",
+    "Recogniser: batches of 32 crops. Model time only.",
+    "Engine: one full page, including reading, redaction and repeat checks.",
+    "Peak memory is for the whole process, including test images. ONNX tests do not load PyTorch or docTR.",
+    "PyTorch load time includes importing PyTorch and docTR."
+  ],
+  "model_size_mb": {
+    "detector.onnx": 42.3,
+    "recogniser.onnx": 18.1,
+    "recogniser.int8.onnx": 13.5
+  },
+  "int8_accuracy_on_validation": {
+    "onnx_fp32": {
+      "iiit5k": {
+        "exact_match": 80.5,
+        "exact_match_ignore_case_and_punctuation": 95.0,
+        "amount_exact_match": null
+      },
+      "cord": {
+        "exact_match": 97.39,
+        "exact_match_ignore_case_and_punctuation": 98.76,
+        "amount_exact_match": 96.67
+      }
+    },
+    "onnx_int8": {
+      "iiit5k": {
+        "exact_match": 80.0,
+        "exact_match_ignore_case_and_punctuation": 94.5,
+        "amount_exact_match": null
+      },
+      "cord": {
+        "exact_match": 97.07,
+        "exact_match_ignore_case_and_punctuation": 98.67,
+        "amount_exact_match": 96.17
+      }
+    }
+  },
+  "results": [
+    {
+      "part": "detector",
+      "backend": "pytorch",
+      "threads": 1,
+      "samples": 20,
+      "p50_ms": 2395.1,
+      "p95_ms": 2745.5,
+      "mean_ms": 2460.7,
+      "per_second": 0.41,
+      "load_seconds": 6.59,
+      "peak_memory_mb": 1186.6
+    },
+    {
+      "part": "detector",
+      "backend": "onnx",
+      "threads": 1,
+      "samples": 20,
+      "p50_ms": 2112.9,
+      "p95_ms": 2356.8,
+      "mean_ms": 2143.1,
+      "per_second": 0.47,
+      "load_seconds": 0.09,
+      "peak_memory_mb": 1295.0
+    },
+    {
+      "part": "recogniser",
+      "backend": "pytorch",
+      "threads": 1,
+      "samples": 20,
+      "p50_ms": 130.4,
+      "p95_ms": 168.3,
+      "mean_ms": 138.3,
+      "per_second": 7.23,
+      "load_seconds": 5.88,
+      "peak_memory_mb": 541.2
+    },
+    {
+      "part": "recogniser",
+      "backend": "onnx",
+      "threads": 1,
+      "samples": 20,
+      "p50_ms": 85.1,
+      "p95_ms": 91.4,
+      "mean_ms": 86.3,
+      "per_second": 11.59,
+      "load_seconds": 0.05,
+      "peak_memory_mb": 173.3
+    },
+    {
+      "part": "recogniser",
+      "backend": "onnx_int8",
+      "threads": 1,
+      "samples": 20,
+      "p50_ms": 67.7,
+      "p95_ms": 70.4,
+      "mean_ms": 67.9,
+      "per_second": 14.73,
+      "load_seconds": 0.08,
+      "peak_memory_mb": 169.1
+    },
+    {
+      "part": "engine",
+      "backend": "onnx",
+      "threads": 1,
+      "samples": 20,
+      "p50_ms": 9598.4,
+      "p95_ms": 13364.0,
+      "mean_ms": 10412.2,
+      "per_second": 0.1,
+      "load_seconds": 0.19,
+      "peak_memory_mb": 1236.6
+    },
+    {
+      "part": "detector",
+      "backend": "pytorch",
+      "threads": 2,
+      "samples": 20,
+      "p50_ms": 1801.1,
+      "p95_ms": 1961.4,
+      "mean_ms": 1786.3,
+      "per_second": 0.56,
+      "load_seconds": 6.61,
+      "peak_memory_mb": 1205.9
+    },
+    {
+      "part": "detector",
+      "backend": "onnx",
+      "threads": 2,
+      "samples": 20,
+      "p50_ms": 1568.9,
+      "p95_ms": 1626.2,
+      "mean_ms": 1552.1,
+      "per_second": 0.64,
+      "load_seconds": 0.09,
+      "peak_memory_mb": 1296.0
+    },
+    {
+      "part": "recogniser",
+      "backend": "pytorch",
+      "threads": 2,
+      "samples": 20,
+      "p50_ms": 107.4,
+      "p95_ms": 135.2,
+      "mean_ms": 114.1,
+      "per_second": 8.76,
+      "load_seconds": 5.9,
+      "peak_memory_mb": 543.7
+    },
+    {
+      "part": "recogniser",
+      "backend": "onnx",
+      "threads": 2,
+      "samples": 20,
+      "p50_ms": 46.7,
+      "p95_ms": 60.0,
+      "mean_ms": 49.1,
+      "per_second": 20.38,
+      "load_seconds": 0.06,
+      "peak_memory_mb": 173.1
+    },
+    {
+      "part": "recogniser",
+      "backend": "onnx_int8",
+      "threads": 2,
+      "samples": 20,
+      "p50_ms": 37.3,
+      "p95_ms": 48.5,
+      "mean_ms": 39.7,
+      "per_second": 25.2,
+      "load_seconds": 0.06,
+      "peak_memory_mb": 171.7
+    },
+    {
+      "part": "engine",
+      "backend": "onnx",
+      "threads": 2,
+      "samples": 20,
+      "p50_ms": 6929.9,
+      "p95_ms": 9622.1,
+      "mean_ms": 7520.2,
+      "per_second": 0.13,
+      "load_seconds": 0.19,
+      "peak_memory_mb": 1237.5
+    },
+    {
+      "part": "detector",
+      "backend": "pytorch",
+      "threads": 4,
+      "samples": 20,
+      "p50_ms": 1304.6,
+      "p95_ms": 1341.6,
+      "mean_ms": 1302.8,
+      "per_second": 0.77,
+      "load_seconds": 6.45,
+      "peak_memory_mb": 1208.5
+    },
+    {
+      "part": "detector",
+      "backend": "onnx",
+      "threads": 4,
+      "samples": 20,
+      "p50_ms": 1150.6,
+      "p95_ms": 1218.7,
+      "mean_ms": 1157.0,
+      "per_second": 0.86,
+      "load_seconds": 0.1,
+      "peak_memory_mb": 1296.2
+    },
+    {
+      "part": "recogniser",
+      "backend": "pytorch",
+      "threads": 4,
+      "samples": 20,
+      "p50_ms": 70.3,
+      "p95_ms": 75.3,
+      "mean_ms": 70.3,
+      "per_second": 14.23,
+      "load_seconds": 6.05,
+      "peak_memory_mb": 545.6
+    },
+    {
+      "part": "recogniser",
+      "backend": "onnx",
+      "threads": 4,
+      "samples": 20,
+      "p50_ms": 43.9,
+      "p95_ms": 51.9,
+      "mean_ms": 43.3,
+      "per_second": 23.08,
+      "load_seconds": 0.06,
+      "peak_memory_mb": 174.1
+    },
+    {
+      "part": "recogniser",
+      "backend": "onnx_int8",
+      "threads": 4,
+      "samples": 20,
+      "p50_ms": 42.0,
+      "p95_ms": 43.9,
+      "mean_ms": 40.5,
+      "per_second": 24.68,
+      "load_seconds": 0.06,
+      "peak_memory_mb": 170.9
+    },
+    {
+      "part": "engine",
+      "backend": "onnx",
+      "threads": 4,
+      "samples": 20,
+      "p50_ms": 5159.8,
+      "p95_ms": 7521.8,
+      "mean_ms": 5557.0,
+      "per_second": 0.18,
+      "load_seconds": 0.19,
+      "peak_memory_mb": 1238.3
+    }
+  ]
+}
