@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -121,6 +123,22 @@ class CropTests(unittest.TestCase):
                 self.assertGreaterEqual(first.shape[0], shape[0] - margin[0] - margin[2])
                 self.assertGreaterEqual(first.shape[1], shape[1] - margin[1] - margin[3])
             np.testing.assert_array_equal(crop.image, before)
+
+
+class VerifyOnnxTests(unittest.TestCase):
+    def test_default_checkpoint_comes_from_the_model_settings(self):
+        try:
+            from training.verify_onnx import CHECKPOINTS, configured_checkpoint
+        except ImportError as error:
+            self.skipTest(f"ONNX check packages are not installed: {error}")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.json"
+            for weights, expected in (("C.pt", CHECKPOINTS / "C.pt"), ("docTR pretrained", None)):
+                path.write_text(json.dumps({"recogniser": {"weights": weights}}), encoding="utf-8")
+                self.assertEqual(configured_checkpoint(path), expected)
+        # The included recogniser is C, so C is the default.
+        included = Path(__file__).resolve().parents[1] / "models" / "config.json"
+        self.assertEqual(configured_checkpoint(included), CHECKPOINTS / "C.pt")
 
 
 if __name__ == "__main__":

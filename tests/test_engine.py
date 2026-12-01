@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import struct
 import subprocess
 import sys
+import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 from PIL import Image
@@ -21,11 +25,13 @@ from textrecognizer import (  # noqa: E402
     EngineSettings,
     ImageError,
     ImageTooLargeError,
+    ModelError,
     OCREngine,
     RedactionSettings,
     decode_png,
     encode_png,
 )
+from textrecognizer.config import load_model_config  # noqa: E402
 from textrecognizer.detection import find_boxes, remove_padding, to_pixel_boxes  # noqa: E402
 from textrecognizer.engine import reading_order  # noqa: E402
 from textrecognizer.preprocessing import grayscale, scale, sharpen  # noqa: E402
@@ -372,6 +378,61 @@ class EngineTests(unittest.TestCase):
         for image in (np.zeros((4, 4), np.uint8), np.zeros((4, 4, 3)), None):
             with self.assertRaises(ImageError):
                 engine.process(image)
+
+
+class ModelConfigTests(unittest.TestCase):
+    """The settings and checksum checks run before any model is loaded."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.config = {}
+        for part, data in (("detector", b"detector"), ("recogniser", b"recogniser")):
+            (self.folder / f"{part}.onnx").write_bytes(data)
+            self.config[part] = {
+                "file": f"{part}.onnx",
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "input_size": [32, 128],
+                "mean": [0.5, 0.5, 0.5],
+                "std": [0.25, 0.25, 0.25],
+            }
+        self.config["detector"].update(binary_threshold=0.1, box_threshold=0.1, unclip_ratio=1.0)
+        self.config["recogniser"].update(vocab="ab", ctc_blank_index=2)
+
+    def load(self):
+        (self.folder / "config.json").write_text(json.dumps(self.config), encoding="utf-8")
+        return load_model_config(self.folder)
+
+    def test_valid_settings_load(self):
+        detector, recogniser = self.load()
+        self.assertEqual(detector.input_size, (32, 128))
+        self.assertEqual(recogniser.vocab, "ab")
+
+    def test_changed_model_file_is_refused(self):
+        (self.folder / "recogniser.onnx").write_bytes(b"changed")
+        with self.assertRaisesRegex(ModelError, "recogniser.onnx does not match its checksum"):
+            self.load()
+
+    def test_missing_or_invalid_settings_are_refused(self):
+        del self.config["detector"]["mean"]
+        with self.assertRaisesRegex(ModelError, "invalid model settings in config.json"):
+            self.load()
+
+    def test_blank_index_must_follow_the_character_set(self):
+        self.config["recogniser"]["ctc_blank_index"] = 0
+        with self.assertRaisesRegex(ModelError, "CTC blank index"):
+            self.load()
+
+    def test_read_error_without_a_filename_names_the_folder(self):
+        error = OSError(5, "Input/output error")  # no filename, as from a failing disk
+        with mock.patch("hashlib.file_digest", side_effect=error):
+            with self.assertRaises(ModelError) as raised:
+                self.load()
+        self.assertEqual(
+            str(raised.exception),
+            f"could not read the models in {self.folder}: Input/output error",
+        )
 
 
 class SeparationTests(unittest.TestCase):

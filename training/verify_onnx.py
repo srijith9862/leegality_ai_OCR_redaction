@@ -3,9 +3,10 @@
 Only validation data is used. Exits with code 1 if a check fails.
 
 Run from the project root:
-    python -m training.verify_onnx --recogniser-checkpoint checkpoints/C.pt
+    python -m training.verify_onnx
 
-Without a checkpoint, the recogniser is compared with the pretrained model (A).
+By default, the recogniser is compared with the checkpoint named in models/config.json,
+which is C for the included models.
 """
 
 from __future__ import annotations
@@ -33,6 +34,8 @@ from training.export_onnx import (
     sha256,
 )
 
+CHECKPOINTS = Path("checkpoints")
+PRETRAINED = "docTR pretrained"  # the name export_onnx records for A
 MAX_BOX_SHIFT = 1.0  # pixels, at the detector's 1024 x 1024 input size
 REDACTION_THRESHOLD = 0.05  # lower than docTR's default, as redaction will use
 
@@ -198,12 +201,34 @@ def check_config() -> dict:
     return {"checksums_match": matches, "passed": all(matches.values())}
 
 
+def configured_checkpoint(config_path: Path = MODELS / "config.json") -> Path | None:
+    """Return the checkpoint that the recogniser in ``models/`` was exported from.
+
+    ``export_onnx`` records the checkpoint's file name. None means the pretrained model (A).
+    """
+    weights = json.loads(config_path.read_text(encoding="utf-8"))["recogniser"]["weights"]
+    return None if weights == PRETRAINED else CHECKPOINTS / weights
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pages", type=int, default=12)
     parser.add_argument("--crops-per-dataset", type=int, default=200)
-    parser.add_argument("--recogniser-checkpoint", type=Path)
+    recogniser_choice = parser.add_mutually_exclusive_group()
+    recogniser_choice.add_argument(
+        "--recogniser-checkpoint",
+        type=Path,
+        help="default: the checkpoint named in models/config.json",
+    )
+    recogniser_choice.add_argument("--pretrained-recogniser", action="store_true")
+    parser.add_argument("--output", type=Path, default=Path("reports/onnx_parity.json"))
     args = parser.parse_args()
+    if args.pretrained_recogniser:
+        checkpoint = None
+    else:
+        checkpoint = args.recogniser_checkpoint or configured_checkpoint()
+    if checkpoint is not None and not checkpoint.is_file():
+        parser.error(f"checkpoint not found: {checkpoint}")
 
     report = {
         "versions": {
@@ -211,16 +236,15 @@ def main() -> None:
             "onnxruntime": ort.__version__,
             "opencv": cv2.__version__,
         },
+        "recogniser_weights": checkpoint.name if checkpoint else PRETRAINED,
         "max_box_shift_allowed_px": MAX_BOX_SHIFT,
         "config": check_config(),
         "detector": check_detector(args.pages),
-        "recogniser": check_recogniser(args.crops_per_dataset, args.recogniser_checkpoint),
+        "recogniser": check_recogniser(args.crops_per_dataset, checkpoint),
     }
     report["passed"] = all(report[key]["passed"] for key in ("config", "detector", "recogniser"))
-    Path("reports").mkdir(exist_ok=True)
-    Path("reports/onnx_parity.json").write_text(
-        json.dumps(report, indent=2) + "\n", encoding="utf-8"
-    )
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     raise SystemExit(0 if report["passed"] else 1)
 

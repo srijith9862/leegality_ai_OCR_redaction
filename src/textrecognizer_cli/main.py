@@ -6,10 +6,13 @@ Exit codes: 0 = success, 1 = model or file-writing error, 2 = invalid input or u
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
+import stat
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 from textrecognizer import (
@@ -42,43 +45,97 @@ def format_json(result: OCRResult) -> str:
 def save_outputs(result: OCRResult, image_path: Path) -> tuple[Path, Path]:
     """Save both files, or leave any existing results unchanged.
 
-    Both are written to temporary files first. If one final file cannot be replaced
-    (for example, because it is open in another program), any change already made to
-    the other is undone. This stops the JSON and PNG from coming from different runs.
+    Both are written to temporary files first. Existing results are renamed, not
+    copied, before they are replaced. If anything fails or is interrupted (for
+    example, because a file is open in another program), the old files are renamed
+    back. This stops the JSON and PNG from coming from different runs.
     """
     json_path, png_path = output_paths(image_path)
     contents = {
         json_path: format_json(result).encode("utf-8"),
         png_path: encode_png(result.redacted_image),
     }
-    previous = {
-        target: target.read_bytes() if target.exists() else None for target in contents
-    }
     temporary: dict[Path, Path] = {}
-    replaced: list[Path] = []
+    # Each target that has been started, with the backup name of its previous file.
+    # None means there was no previous file. Names are recorded before any renaming,
+    # so an interruption at any point can be undone.
+    started: dict[Path, Path | None] = {}
     try:
         for target, data in contents.items():
-            descriptor, name = tempfile.mkstemp(
-                dir=target.parent, prefix=f".{target.stem}-", suffix=".tmp"
-            )
-            temporary[target] = Path(name)
-            with os.fdopen(descriptor, "wb") as handle:
-                handle.write(data)
+            temporary[target] = _write_temporary(target, data)
         for target, source in temporary.items():
+            backup = _backup_name(target) if target.exists() else None
+            started[target] = backup
+            if backup is not None:
+                os.replace(target, backup)
             os.replace(source, target)
-            replaced.append(target)
-    except OSError:
-        for target in replaced:
-            old = previous[target]
-            if old is None:
-                target.unlink(missing_ok=True)
-            else:
-                target.write_bytes(old)
+    except BaseException as error:  # also undo the changes after Ctrl+C
+        kept = _restore(started)
+        if kept:
+            reason = getattr(error, "strerror", None) or str(error) or type(error).__name__
+            raise OSError(
+                f"{reason}. The previous results could not be put back and were kept as: "
+                + ", ".join(str(path) for path in kept)
+            ) from error
         raise
     finally:
         for source in temporary.values():
             source.unlink(missing_ok=True)
+    for backup in started.values():
+        if backup is not None:
+            with contextlib.suppress(OSError):  # a leftover hidden copy is harmless
+                backup.unlink(missing_ok=True)
     return json_path, png_path
+
+
+def _write_temporary(target: Path, data: bytes) -> Path:
+    """Write the data to a new hidden file in the target's folder."""
+    descriptor, name = tempfile.mkstemp(
+        dir=target.parent, prefix=f".{target.stem}-", suffix=".tmp"
+    )
+    path = Path(name)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+        if os.name == "posix":
+            # mkstemp makes files that only the owner can read. Use the usual
+            # permissions instead, or those of the file being replaced.
+            mode = (
+                stat.S_IMODE(target.stat().st_mode) if target.exists() else _default_mode()
+            )
+            os.chmod(path, mode)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    return path
+
+
+def _default_mode() -> int:
+    """The permissions a normal new file would get, based on the user's umask."""
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o666 & ~umask
+
+
+def _backup_name(target: Path) -> Path:
+    """A new hidden name in the target's folder, for keeping the previous file."""
+    return target.with_name(f".{target.stem}-{uuid.uuid4().hex}.old")
+
+
+def _restore(started: dict[Path, Path | None]) -> list[Path]:
+    """Put the previous files back. Returns any backups that could not be restored."""
+    kept: list[Path] = []
+    for target, backup in started.items():
+        try:
+            if backup is None:
+                # There was no previous file, so any file here now is from this run.
+                target.unlink(missing_ok=True)
+            elif backup.exists():  # otherwise, the previous file was never moved
+                os.replace(backup, target)
+        except OSError:
+            if backup is not None:
+                kept.append(backup)
+    return kept
 
 
 def build_parser() -> argparse.ArgumentParser:

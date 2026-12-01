@@ -99,7 +99,8 @@ class CliTests(unittest.TestCase):
         replace = os.replace
 
         def png_is_open(source, target):
-            if Path(target) == png_path:
+            # An open file cannot be renamed or replaced.
+            if png_path in (Path(source), Path(target)):
                 raise PermissionError(13, "open in another program")
             replace(source, target)
 
@@ -116,6 +117,85 @@ class CliTests(unittest.TestCase):
                     json_path.unlink()
                     png_path.unlink()
                 self.assertEqual(self.files(), ["image.png"])
+
+    def test_previous_json_is_kept_if_it_cannot_be_put_back(self):
+        json_path = self.folder / "image_text.json"
+        png_path = self.folder / "image_redacted.png"
+        json_path.write_bytes(b"old json")
+        png_path.write_bytes(b"old png")
+        replace = os.replace
+
+        def failing(source, target):
+            if png_path in (Path(source), Path(target)) or Path(source).suffix == ".old":
+                raise PermissionError(13, "open in another program")
+            replace(source, target)
+
+        result = OCRResult([], np.full((8, 8, 3), 255, np.uint8))
+        with mock.patch.object(cli.os, "replace", failing):
+            code, errors = self.run_with_result(result, "image.png")
+        self.assertEqual(code, 1)
+        self.assertIn("open in another program", errors)
+        self.assertIn("were kept as", errors)
+        backups = list(self.folder.glob(".image_text-*.old"))
+        self.assertEqual(len(backups), 1)
+        self.assertIn(str(backups[0]), errors)
+        self.assertEqual(backups[0].read_bytes(), b"old json")  # never partly rewritten
+        self.assertEqual(png_path.read_bytes(), b"old png")
+
+    def test_ctrl_c_while_saving_keeps_the_files_matched(self):
+        json_path = self.folder / "image_text.json"
+        png_path = self.folder / "image_redacted.png"
+        image_path = self.folder / "image.png"
+        image_path.write_bytes(b"not used")
+        result = OCRResult([], np.full((8, 8, 3), 255, np.uint8))
+        replace = os.replace
+
+        def interrupted(source, target):
+            # Ctrl+C just before the new PNG replaces the old one.
+            if Path(target) == png_path and Path(source).suffix == ".tmp":
+                raise KeyboardInterrupt
+            replace(source, target)
+
+        for existing in (True, False):
+            with self.subTest(existing=existing):
+                if existing:
+                    json_path.write_bytes(b"old json")
+                    png_path.write_bytes(b"old png")
+                with (
+                    mock.patch.object(cli.os, "replace", interrupted),
+                    self.assertRaises(KeyboardInterrupt),
+                ):
+                    cli.save_outputs(result, image_path)
+                if existing:
+                    self.assertEqual(json_path.read_bytes(), b"old json")
+                    self.assertEqual(png_path.read_bytes(), b"old png")
+                    json_path.unlink()
+                    png_path.unlink()
+                self.assertEqual(self.files(), ["image.png"])
+
+    def test_saving_again_replaces_results_and_leaves_no_hidden_files(self):
+        first = OCRResult([WordResult("a", (0, 0, 1, 1), 1.0)], np.zeros((8, 8, 3), np.uint8))
+        second = OCRResult([], np.full((8, 8, 3), 255, np.uint8))
+        self.assertEqual(self.run_with_result(first, "image.png")[0], 0)
+        self.assertEqual(self.run_with_result(second, "image.png")[0], 0)
+        self.assertEqual(
+            self.files(), ["image.png", "image_redacted.png", "image_text.json"]
+        )
+        data = json.loads((self.folder / "image_text.json").read_text(encoding="utf-8"))
+        self.assertEqual(data, [])
+
+    @unittest.skipUnless(os.name == "posix", "file permissions are POSIX only")
+    def test_results_get_normal_file_permissions(self):
+        result = OCRResult([], np.full((8, 8, 3), 255, np.uint8))
+        previous = os.umask(0o022)
+        self.addCleanup(os.umask, previous)
+        self.assertEqual(self.run_with_result(result, "image.png")[0], 0)
+        for name in ("image_text.json", "image_redacted.png"):
+            self.assertEqual((self.folder / name).stat().st_mode & 0o777, 0o644)
+        # Saving again keeps the permissions that the files already have.
+        (self.folder / "image_text.json").chmod(0o640)
+        self.assertEqual(self.run_with_result(result, "image.png")[0], 0)
+        self.assertEqual((self.folder / "image_text.json").stat().st_mode & 0o777, 0o640)
 
     def test_unreadable_model_file_has_a_clear_message(self):
         image = self.folder / "image.png"
@@ -144,6 +224,10 @@ class CliTests(unittest.TestCase):
         for name in ("json", "argparse", "numpy", "textrecognizer"):
             (self.folder / f"{name}.py").write_text("open('imported', 'w').close()\n")
         environment = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        # Without a .venv folder, the launcher uses python3 or python from PATH. Make
+        # that the Python running these tests, which has the required packages.
+        bin_folder = str(Path(sys.executable).parent)
+        environment["PATH"] = bin_folder + os.pathsep + environment.get("PATH", "")
         done = subprocess.run(
             [*command, "missing.png"],
             cwd=self.folder,

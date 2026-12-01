@@ -181,7 +181,9 @@ This creates two files beside the image, replacing any existing files with these
 
 Boxes use whole pixels in this order: `top, left, bottom, right`. Bottom and right are
 exclusive. Warnings and errors go to stderr. Exit codes are `0` for success, `1` for a
-model or file-writing error, and `2` for invalid input or incorrect usage.
+model or file-writing error, and `2` for invalid input or incorrect usage. If either file
+cannot be saved, for example because it is open in another program, any existing results
+are left as they were.
 
 Use `--models FOLDER` to load models from another folder. The folder must contain both
 ONNX models and their matching `config.json`.
@@ -285,7 +287,7 @@ python -m training.analyse_errors --model B=checkpoints/B.pt --model C=checkpoin
 
 # 3. Export C and check the ONNX models
 python -m training.export_onnx --recogniser-checkpoint checkpoints/C.pt
-python -m training.verify_onnx --recogniser-checkpoint checkpoints/C.pt
+python -m training.verify_onnx    # uses the checkpoint named in models/config.json
 
 # 4. Compare redaction settings and measure CPU speed
 python -m training.tune_redaction
