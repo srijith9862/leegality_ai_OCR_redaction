@@ -59,8 +59,8 @@ class OCREngine:
 
         words = self._read_words(prepared, detection.words, *image.shape[:2])
         # Redact the full-resolution original, never the preprocessed copy.
-        redacted, warnings = self.redactor.redact(image, regions)
-        return OCRResult(words=words, redacted_image=redacted, warnings=warnings)
+        redacted, mask, warnings = self.redactor.redact(image, regions)
+        return OCRResult(words, redacted, warnings, mask)
 
     def _read_words(
         self, prepared: np.ndarray, boxes: np.ndarray, height: int, width: int

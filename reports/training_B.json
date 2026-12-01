@@ -1,0 +1,144 @@
+{
+  "run": "B",
+  "config": {
+    "batch_size": 64,
+    "updates": 1500,
+    "warmup_updates": 100,
+    "evaluate_every": 100,
+    "patience": 6,
+    "learning_rate": 0.0001,
+    "weight_decay": 0.0001,
+    "gradient_clip": 5.0,
+    "iiit_share_in_c": 0.25,
+    "seed": 20261203
+  },
+  "threads": 4,
+  "torch": "2.15.0+cpu",
+  "training_crops": {
+    "iiit_train": 1800,
+    "iiit_trainable": 1790
+  },
+  "baseline_A": {
+    "scores": {
+      "iiit": 95.0,
+      "documents": 95.97,
+      "amounts": 94.33
+    },
+    "metrics": {
+      "iiit5k": {
+        "count": 200,
+        "exact_match": 79.5,
+        "exact_match_95ci": [
+          70.87,
+          87.79
+        ],
+        "exact_match_ignore_case": 81.5,
+        "exact_match_ignore_case_and_punctuation": 95.0,
+        "character_error_rate": 5.53,
+        "mean_edit_distance": 0.275,
+        "mean_normalised_edit_distance": 0.0513,
+        "character_precision": 95.04,
+        "character_recall": 98.29,
+        "character_f1": 96.64,
+        "amount_count": 0,
+        "amount_exact_match": null
+      },
+      "cord": {
+        "count": 2186,
+        "exact_match": 95.97,
+        "exact_match_95ci": [
+          94.72,
+          97.15
+        ],
+        "exact_match_ignore_case": 96.29,
+        "exact_match_ignore_case_and_punctuation": 97.85,
+        "character_error_rate": 0.97,
+        "mean_edit_distance": 0.0457,
+        "mean_normalised_edit_distance": 0.0112,
+        "character_precision": 99.09,
+        "character_recall": 99.07,
+        "character_f1": 99.08,
+        "amount_count": 600,
+        "amount_exact_match": 94.33
+      }
+    }
+  },
+  "finished": false,
+  "history": [
+    {
+      "update": 100,
+      "mean_loss": 0.3506,
+      "scores": {
+        "iiit": 94.0,
+        "documents": 91.86,
+        "amounts": 89.33
+      },
+      "mean_score": 92.93,
+      "allowed": false,
+      "minutes": 1.6
+    },
+    {
+      "update": 200,
+      "mean_loss": 0.1691,
+      "scores": {
+        "iiit": 94.0,
+        "documents": 83.71,
+        "amounts": 68.83
+      },
+      "mean_score": 88.855,
+      "allowed": false,
+      "minutes": 3.5
+    }
+  ],
+  "best": {
+    "update": 100,
+    "mean_loss": 0.3506,
+    "scores": {
+      "iiit": 94.0,
+      "documents": 91.86,
+      "amounts": 89.33
+    },
+    "mean_score": 92.93,
+    "allowed": false,
+    "minutes": 1.6,
+    "checkpoint": "B.pt",
+    "metrics": {
+      "iiit5k": {
+        "count": 200,
+        "exact_match": 84.0,
+        "exact_match_95ci": [
+          75.35,
+          91.07
+        ],
+        "exact_match_ignore_case": 86.0,
+        "exact_match_ignore_case_and_punctuation": 94.0,
+        "character_error_rate": 4.93,
+        "mean_edit_distance": 0.245,
+        "mean_normalised_edit_distance": 0.0496,
+        "character_precision": 96.33,
+        "character_recall": 97.59,
+        "character_f1": 96.95,
+        "amount_count": 0,
+        "amount_exact_match": null
+      },
+      "cord": {
+        "count": 2186,
+        "exact_match": 91.86,
+        "exact_match_95ci": [
+          90.06,
+          93.54
+        ],
+        "exact_match_ignore_case": 92.31,
+        "exact_match_ignore_case_and_punctuation": 96.89,
+        "character_error_rate": 2.05,
+        "mean_edit_distance": 0.0965,
+        "mean_normalised_edit_distance": 0.0224,
+        "character_precision": 98.97,
+        "character_recall": 97.96,
+        "character_f1": 98.46,
+        "amount_count": 600,
+        "amount_exact_match": 89.33
+      }
+    }
+  }
+}

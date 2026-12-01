@@ -47,8 +47,14 @@ class RedactionSettings:
     min_expand: int = 2  # pixels
     inpaint_radius: int = 3
     extra_passes: int = 2
+    # Extra checks for text the normal check may miss: "rotated", "padded" or "tiles".
+    # Each one also runs during every repeat check, so it adds to the processing time.
+    views: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        unknown = set(self.views) - {"rotated", "padded", "tiles"}
+        if unknown:
+            raise ValueError(f"unknown redaction views: {sorted(unknown)}")
         if not 0 < self.threshold < 1:
             raise ValueError("threshold must be between 0 and 1")
         if self.expand_ratio < 0 or self.min_expand < 0 or self.extra_passes < 0:

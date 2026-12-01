@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "textrecognizer"
 version = "0.1.0"
-description = "CPU-only OCR and text redaction engine, with a separate command-line interface"
+description = "CPU-only OCR and text redaction engine, with a separate CLI and API"
 requires-python = ">=3.12"
 dependencies = [
     "numpy",
@@ -14,6 +14,9 @@ dependencies = [
     "pillow",
     "pyclipper",
 ]
+
+[project.optional-dependencies]
+api = ["fastapi", "python-multipart", "uvicorn"]
 
 [project.scripts]
 textrecognizer = "textrecognizer_cli.main:main"

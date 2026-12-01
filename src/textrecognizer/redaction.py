@@ -10,6 +10,7 @@ import numpy as np
 
 from .config import RedactionSettings
 from .detection import TextDetector, to_pixel_boxes
+from .views import VIEWS, find_regions
 
 RESIDUAL_TEXT_WARNING = (
     "text may still be visible: the final check detected {count} possible text region(s)"
@@ -28,30 +29,38 @@ class Redactor:
         self.detector = detector
         self.settings = settings
 
-    def redact(self, image: np.ndarray, regions: np.ndarray) -> tuple[np.ndarray, list[str]]:
-        """Return the redacted image and any warnings. The input is not changed.
+    def redact(
+        self, image: np.ndarray, regions: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, list[str]]:
+        """Return the redacted image, final mask and any warnings.
 
-        ``regions`` is an (N, 4) array of (left, top, right, bottom) fractions.
+        ``regions`` are (left, top, right, bottom) fractions that the normal check has
+        already found. Any extra views are added here. The input is not changed.
         """
+        extra = [VIEWS[name](self.detector, image) for name in self.settings.views]
+        regions = np.concatenate([regions, *extra])
         redacted = image.copy()
+        mask = np.zeros(image.shape[:2], dtype=np.uint8)
         if len(regions):
-            redacted = self._inpaint(image, regions, growth=1)
+            redacted, mask = self._inpaint(image, regions, growth=1)
 
         # Always check at least once, even when no text was found the first time.
         for extra_pass in range(self.settings.extra_passes + 1):
-            remaining = self.detector.detect(redacted).redaction
+            remaining = find_regions(self.detector, redacted, self.settings.views)
             if len(remaining) == 0:
-                return redacted, []
+                return redacted, mask, []
             if extra_pass == self.settings.extra_passes:
                 break
             regions = np.concatenate([regions, remaining])
-            redacted = self._inpaint(image, regions, growth=extra_pass + 2)
+            redacted, mask = self._inpaint(image, regions, growth=extra_pass + 2)
 
         # Normal and low-threshold regions overlap, so count separate areas instead.
         count = count_areas(remaining, *image.shape[:2])
-        return redacted, [RESIDUAL_TEXT_WARNING.format(count=count)]
+        return redacted, mask, [RESIDUAL_TEXT_WARNING.format(count=count)]
 
-    def _inpaint(self, image: np.ndarray, regions: np.ndarray, growth: int) -> np.ndarray:
+    def _inpaint(
+        self, image: np.ndarray, regions: np.ndarray, growth: int
+    ) -> tuple[np.ndarray, np.ndarray]:
         mask = build_mask(
             regions,
             *image.shape[:2],
@@ -60,8 +69,9 @@ class Redactor:
         )
         if mask.all():
             # Inpainting needs some unmasked pixels. With none left, use plain white.
-            return np.full_like(image, 255)
-        return cv2.inpaint(image, mask, self.settings.inpaint_radius, cv2.INPAINT_TELEA)
+            return np.full_like(image, 255), mask
+        radius = self.settings.inpaint_radius
+        return cv2.inpaint(image, mask, radius, cv2.INPAINT_TELEA), mask
 
 
 def build_mask(

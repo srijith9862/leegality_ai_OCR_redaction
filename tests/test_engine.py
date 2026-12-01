@@ -30,6 +30,7 @@ from textrecognizer.preprocessing import grayscale, scale, sharpen  # noqa: E402
 from textrecognizer.recognition import decode_ctc, join_text, split_wide_crop  # noqa: E402
 from textrecognizer.redaction import build_mask  # noqa: E402
 from textrecognizer.types import Detection  # noqa: E402
+from textrecognizer.views import VIEWS  # noqa: E402
 
 EMPTY = np.zeros((0, 4))
 
@@ -202,6 +203,38 @@ class RedactionTests(unittest.TestCase):
         self.assertTrue(mask.all())
 
 
+class DarkAreaDetector:
+    """Return one exact box around all the black pixels."""
+
+    def detect(self, image: np.ndarray) -> Detection:
+        ys, xs = np.nonzero((image == 0).all(axis=2))
+        if len(xs) == 0:
+            return NOTHING
+        height, width = image.shape[:2]
+        box = np.array(
+            [[xs.min() / width, ys.min() / height, (xs.max() + 1) / width, (ys.max() + 1) / height]]
+        )
+        return Detection(box, box)
+
+
+class ViewTests(unittest.TestCase):
+    def test_every_view_maps_regions_back_to_the_original(self):
+        image = np.full((200, 300, 3), 255, dtype=np.uint8)
+        image[20:50, 30:100] = 0
+        for name, view in VIEWS.items():
+            with self.subTest(view=name):
+                boxes = view(DarkAreaDetector(), image)
+                self.assertGreater(len(boxes), 0)
+                for box in boxes:
+                    np.testing.assert_allclose(box, [0.1, 0.1, 1 / 3, 0.25], atol=1e-9)
+
+    def test_views_handle_tiny_images_without_text(self):
+        for shape in ((1, 1, 3), (1, 7, 3), (5, 4, 3)):
+            for view in VIEWS.values():
+                boxes = view(DarkAreaDetector(), np.full(shape, 255, np.uint8))
+                self.assertEqual(boxes.shape, (0, 4))
+
+
 class EngineTests(unittest.TestCase):
     def setUp(self):
         self.image = np.full((100, 200, 3), 255, dtype=np.uint8)
@@ -273,6 +306,23 @@ class EngineTests(unittest.TestCase):
         detector = FakeDetector(Detection(everything, everything), NOTHING)
         result = self.engine(detector, "x").process(self.image)
         self.assertEqual(result.redacted_image.min(), 255)
+
+    def test_final_mask_marks_every_changed_pixel(self):
+        detector = FakeDetector(Detection(self.box, self.box), NOTHING)
+        result = self.engine(detector, "x").process(self.image)
+        self.assertEqual(result.redaction_mask.shape, self.image.shape[:2])
+        changed = (result.redacted_image != self.image).any(axis=2)
+        self.assertTrue((result.redaction_mask[changed] == 255).all())
+        self.assertTrue((result.redaction_mask[40:60, 50:150] == 255).all())
+
+    def test_extra_views_run_before_and_after_redaction(self):
+        detector = FakeDetector(NOTHING)
+        settings = RedactionSettings(views=("rotated", "padded", "tiles"))
+        self.engine(detector, redaction=settings).process(self.image)
+        # Normal + rotated + padded + 4 tiles = 7 checks, before and after redaction.
+        self.assertEqual(len(detector.images), 14)
+        with self.assertRaises(ValueError):
+            RedactionSettings(views=("unknown",))
 
     def test_invalid_arrays_are_rejected(self):
         engine = self.engine(FakeDetector(NOTHING))

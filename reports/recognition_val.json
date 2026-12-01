@@ -1,0 +1,44 @@
+{
+  "split": "val",
+  "models": {
+    "A": {
+      "checkpoint": "docTR pretrained",
+      "iiit5k": {
+        "count": 200,
+        "exact_match": 79.5,
+        "exact_match_95ci": [
+          70.87,
+          87.79
+        ],
+        "exact_match_ignore_case": 81.5,
+        "exact_match_ignore_case_and_punctuation": 95.0,
+        "character_error_rate": 5.53,
+        "mean_edit_distance": 0.275,
+        "mean_normalised_edit_distance": 0.0513,
+        "character_precision": 95.04,
+        "character_recall": 98.29,
+        "character_f1": 96.64,
+        "amount_count": 0,
+        "amount_exact_match": null
+      },
+      "cord": {
+        "count": 2186,
+        "exact_match": 95.97,
+        "exact_match_95ci": [
+          94.72,
+          97.15
+        ],
+        "exact_match_ignore_case": 96.29,
+        "exact_match_ignore_case_and_punctuation": 97.85,
+        "character_error_rate": 0.97,
+        "mean_edit_distance": 0.0457,
+        "mean_normalised_edit_distance": 0.0112,
+        "character_precision": 99.09,
+        "character_recall": 99.07,
+        "character_f1": 99.08,
+        "amount_count": 600,
+        "amount_exact_match": 94.33
+      }
+    }
+  }
+}

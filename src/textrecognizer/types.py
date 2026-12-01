@@ -35,6 +35,7 @@ class OCRResult:
     words: list[WordResult]
     redacted_image: np.ndarray  # RGB, uint8, same size as the input
     warnings: list[str] = field(default_factory=list)
+    redaction_mask: np.ndarray | None = None  # 255 where the image was redacted
 
     def words_as_dicts(self) -> list[dict[str, object]]:
         return [word.to_dict() for word in self.words]

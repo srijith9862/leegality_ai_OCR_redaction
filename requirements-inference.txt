@@ -1,0 +1,14 @@
+# Only what the engine, CLI and API need. PyTorch and docTR are not required.
+# Tested with Python 3.14 on Windows, CPU only.
+
+# Engine and CLI
+numpy==2.5.4
+onnxruntime==1.32.0
+opencv-python==5.1.0.95
+pillow==13.0.0
+pyclipper==1.4.0
+
+# API
+fastapi==0.165.0
+python-multipart==0.0.34
+uvicorn==0.55.0
