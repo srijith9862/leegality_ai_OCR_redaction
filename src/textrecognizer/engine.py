@@ -13,7 +13,7 @@ from .config import EngineSettings, load_model_config
 from .detection import OnnxTextDetector, TextDetector, to_pixel_boxes
 from .image_io import check_rgb
 from .preprocessing import Preprocessor
-from .recognition import OnnxTextRecogniser, extract_crop
+from .recognition import OnnxTextRecogniser, TextRecogniser, extract_crop
 from .redaction import Redactor
 from .types import OCRResult, WordResult
 
@@ -24,7 +24,7 @@ class OCREngine:
     def __init__(
         self,
         detector: TextDetector,
-        recogniser: OnnxTextRecogniser,
+        recogniser: TextRecogniser,
         settings: EngineSettings | None = None,
     ) -> None:
         settings = settings or EngineSettings()
@@ -40,9 +40,17 @@ class OCREngine:
         settings = settings or EngineSettings()
         detector_config, recogniser_config = load_model_config(Path(model_directory))
         return cls(
-            OnnxTextDetector(detector_config, settings.redaction.threshold, settings.threads),
+            OnnxTextDetector(
+                detector_config,
+                settings.redaction.threshold,
+                settings.threads,
+                settings.idle_spinning,
+            ),
             OnnxTextRecogniser(
-                recogniser_config, settings.recognition_batch_size, settings.threads
+                recogniser_config,
+                settings.recognition_batch_size,
+                settings.threads,
+                settings.idle_spinning,
             ),
             settings,
         )
@@ -68,15 +76,14 @@ class OCREngine:
         """Read boxes from the prepared image and return original-image coordinates."""
         readings = self.recogniser.read([extract_crop(prepared, box) for box in boxes])
         pixel_boxes = to_pixel_boxes(boxes, height, width)
-        return [
-            WordResult(
-                word=readings[index][0],
-                bounding_box=tuple(int(value) for value in pixel_boxes[index]),
-                confidence=readings[index][1],
-            )
-            for index in reading_order(pixel_boxes)
-            if readings[index][0]  # still redacted, but there is no word to report
-        ]
+        words = []
+        for index in reading_order(pixel_boxes):
+            text, confidence = readings[index]
+            if not text:  # still redacted, but there is no word to report
+                continue
+            top, left, bottom, right = (int(value) for value in pixel_boxes[index])
+            words.append(WordResult(text, (top, left, bottom, right), confidence))
+        return words
 
 
 def reading_order(boxes: np.ndarray) -> list[int]:

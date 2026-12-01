@@ -118,5 +118,62 @@
         "amount_exact_match": 96.67
       }
     }
-  }
+  },
+  "selection": {
+    "rule": "documents may drop at most 0.5 points and amounts at most 1.0 point compared with A; the mean of IIIT-5K (ignoring case and punctuation) and documents must beat A by at least 0.5 points",
+    "minimum_mean": 95.985,
+    "means": {
+      "A": 95.485,
+      "B": 92.93,
+      "C": 96.195
+    },
+    "within_limits": {
+      "B": false,
+      "C": true
+    },
+    "chosen": "C"
+  },
+  "paired_differences_from_A": {
+    "B": {
+      "iiit5k": {
+        "difference_points": -1.0,
+        "difference_95ci": [
+          -3.13,
+          0.84
+        ],
+        "only_candidate_correct": 1,
+        "only_baseline_correct": 3
+      },
+      "cord": {
+        "difference_points": -4.12,
+        "difference_95ci": [
+          -5.39,
+          -3.02
+        ],
+        "only_candidate_correct": 8,
+        "only_baseline_correct": 98
+      }
+    },
+    "C": {
+      "iiit5k": {
+        "difference_points": 0.0,
+        "difference_95ci": [
+          -1.5,
+          1.29
+        ],
+        "only_candidate_correct": 1,
+        "only_baseline_correct": 1
+      },
+      "cord": {
+        "difference_points": 1.42,
+        "difference_95ci": [
+          0.55,
+          2.33
+        ],
+        "only_candidate_correct": 42,
+        "only_baseline_correct": 11
+      }
+    }
+  },
+  "paired_differences_note": "Gain over A in percentage points on the same words: IIIT-5K ignoring case and punctuation, CORD exact match. Intervals resample whole source images or pages."
 }

@@ -93,16 +93,20 @@ def has_punctuation(text: str) -> bool:
     return any(not character.isalnum() for character in normalise(text))
 
 
-def filter_iiit(crops: Sequence[Crop], predictions: Sequence[str]) -> list[Crop]:
+def filter_iiit(
+    crops: Sequence[Crop], predictions: Sequence[str], *, save: bool = True
+) -> list[Crop]:
     """Leave out IIIT-5K crops where the pretrained model sees punctuation.
 
     IIIT-5K labels never include punctuation, even when it is clearly visible. No
     labels are changed. The filter misses some bad labels and may drop good ones.
-    The names of the removed crops are saved, but not their labels.
+    If ``save`` is true, the names of the removed crops are saved, but not their labels.
     """
     kept, removed = [], []
     for crop, prediction in zip(crops, predictions, strict=True):
         (removed if has_punctuation(prediction) else kept).append(crop)
+    if not save:
+        return kept
     FILTER_FILE.parent.mkdir(parents=True, exist_ok=True)
     with FILTER_FILE.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")

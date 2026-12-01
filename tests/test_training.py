@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -125,20 +127,57 @@ class CropTests(unittest.TestCase):
             np.testing.assert_array_equal(crop.image, before)
 
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(
+    all(importlib.util.find_spec(name) for name in ("torch", "doctr", "cv2")),
+    "ONNX check packages are not installed",
+)
+@unittest.skipUnless((ROOT / "checkpoints" / "C.pt").is_file(), "checkpoints/C.pt is missing")
 class VerifyOnnxTests(unittest.TestCase):
+    def setUp(self):
+        # Import normally, so a missing function is an error and not a skipped test.
+        from training import verify_onnx
+
+        self.verify = verify_onnx
+        patcher = mock.patch.object(verify_onnx, "CHECKPOINTS", ROOT / "checkpoints")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.c = ROOT / "checkpoints" / "C.pt"
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.config = Path(folder.name) / "config.json"
+
+    def write_config(self, weights, checksum=None):
+        recogniser = {"weights": weights, "weights_sha256": checksum}
+        self.config.write_text(json.dumps({"recogniser": recogniser}), encoding="utf-8")
+
     def test_default_checkpoint_comes_from_the_model_settings(self):
-        try:
-            from training.verify_onnx import CHECKPOINTS, configured_checkpoint
-        except ModuleNotFoundError as error:  # a missing package, not a missing function
-            self.skipTest(f"ONNX check packages are not installed: {error}")
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "config.json"
-            for weights, expected in (("C.pt", CHECKPOINTS / "C.pt"), ("docTR pretrained", None)):
-                path.write_text(json.dumps({"recogniser": {"weights": weights}}), encoding="utf-8")
-                self.assertEqual(configured_checkpoint(path), expected)
-        # The included recogniser is C, so C is the default.
-        included = Path(__file__).resolve().parents[1] / "models" / "config.json"
-        self.assertEqual(configured_checkpoint(included), CHECKPOINTS / "C.pt")
+        self.write_config("docTR pretrained")
+        self.assertIsNone(self.verify.configured_checkpoint(self.config))
+        # The included recogniser is C, and its checksum matches checkpoints/C.pt.
+        included = ROOT / "models" / "config.json"
+        self.assertEqual(self.verify.configured_checkpoint(included), self.c)
+
+    def test_wrong_or_missing_checkpoint_is_refused(self):
+        self.write_config("C.pt", "0" * 64)
+        with self.assertRaisesRegex(ValueError, "not the checkpoint"):
+            self.verify.configured_checkpoint(self.config)
+        self.write_config("missing.pt")
+        with self.assertRaisesRegex(ValueError, "checkpoint not found"):
+            self.verify.configured_checkpoint(self.config)
+
+    def test_choice_of_weights_used_by_main(self):
+        included = ROOT / "models" / "config.json"
+        choose = self.verify.choose_checkpoint
+        self.assertEqual(choose(None, False, included), (self.c, None))  # no options: C
+        self.assertEqual(choose(self.c, False, included), (self.c, None))
+        chosen, note = choose(None, True, included)  # A, which was not exported
+        self.assertIsNone(chosen)
+        self.assertIn("expected to fail", note)
+        with self.assertRaisesRegex(ValueError, "checkpoint not found"):
+            choose(ROOT / "checkpoints" / "missing.pt", False, included)
 
 
 if __name__ == "__main__":

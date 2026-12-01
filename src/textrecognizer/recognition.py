@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from typing import Protocol
 
 import numpy as np
 
 from .config import RecogniserConfig
 from .preprocessing import to_model_input
-from .runtime import create_session
+from .runtime import check_model_shapes, create_session
 
 # These match docTR. Very wide crops would be squashed too much at 32 x 128, so they
 # are read in overlapping parts and then joined.
@@ -18,15 +19,28 @@ PART_ASPECT_RATIO = 6
 PART_OVERLAP = 0.5
 
 
+class TextRecogniser(Protocol):
+    """The only recognition interface used by the rest of the engine."""
+
+    def read(self, crops: Sequence[np.ndarray]) -> list[tuple[str, float]]: ...
+
+
 class OnnxTextRecogniser:
     """Run the CRNN in ONNX Runtime and decode its output with greedy CTC."""
 
     def __init__(
-        self, config: RecogniserConfig, batch_size: int = 64, threads: int | None = None
+        self,
+        config: RecogniserConfig,
+        batch_size: int = 64,
+        threads: int | None = None,
+        idle_spinning: bool = True,
     ) -> None:
         self.config = config
         self.batch_size = batch_size
-        self._session = create_session(config.path, threads)
+        self._session = create_session(config.path, threads, config.sha256, idle_spinning)
+        check_model_shapes(
+            self._session, config.path.name, config.input_size, config.blank_index + 1
+        )
 
     def read(self, crops: Sequence[np.ndarray]) -> list[tuple[str, float]]:
         """Return the text and confidence for each crop, in the same order."""

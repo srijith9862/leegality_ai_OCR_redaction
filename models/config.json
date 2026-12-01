@@ -27,6 +27,7 @@
   "recogniser": {
     "architecture": "crnn_mobilenet_v3_large",
     "weights": "C.pt",
+    "weights_sha256": "0bb058eb06d9266b3524b5c6ec55f117631b2f039670979417f7e26e3ae56f20",
     "file": "recogniser.onnx",
     "sha256": "2485a0d95610e2724d2b352b9bab6ab812fa056d43d41a30609ab99d694f17bc",
     "input_size": [

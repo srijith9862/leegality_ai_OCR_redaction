@@ -52,10 +52,10 @@ region that would have been found in the original.
 | `image_io.py` | Safely decodes and encodes PNG data in memory |
 | `preprocessing.py` | Optional grayscale, scaling and sharpening, plus the input preparation each model needs |
 | `detection.py` | Runs the detector, creates boxes and converts coordinates. `TextDetector` is the interface for swapping in another detector |
-| `recognition.py` | Creates word crops, runs the CRNN, decodes its output and handles very wide crops |
+| `recognition.py` | Creates word crops, runs the CRNN, decodes its output and handles very wide crops. `TextRecogniser` is the interface for swapping in another recogniser |
 | `views.py` | Adds the rotated, padded and tiled checks used for redaction |
 | `redaction.py` | Creates masks, inpaints them and checks for remaining text |
-| `runtime.py` | Creates ONNX Runtime sessions for CPU |
+| `runtime.py` | Creates ONNX Runtime sessions for CPU from the checked model bytes, and checks each model's input and output sizes against `config.json` |
 | `config.py` | Loads model settings, checks model checksums and stores engine settings |
 | `types.py` | Defines results and expected errors |
 
@@ -106,16 +106,27 @@ the boxes will no longer match the original.
 
 ## API safeguards
 
-- Uploads are limited to 20 MB. The size of the whole request is also checked as it
-  arrives, even if its stated size is missing or wrong.
-- Image dimensions are checked before the pixels are decoded. The limit is 40 million
-  pixels.
-- One image is processed at a time by default, and up to eight more requests can wait.
-  After that, the API returns `503` with a `Retry-After` header.
-- Image processing runs in a worker thread, so health checks can still respond.
-- The application does not log images or recognised text.
-- The API listens only on `127.0.0.1` by default because **it has no authentication**.
-  Add authentication, HTTPS and rate limits before making it available to others.
+All limits that apply while an upload arrives are in one ASGI middleware
+(`UploadGuardMiddleware`), so they act before FastAPI reads the request body.
+
+- Uploads are limited to 20 MiB, plus 64 KiB for the form data. The stated size is
+  checked first, and the data that actually arrives is counted too.
+- A request to process an image is admitted or refused before its upload is read. One
+  image is processed at a time by default, and up to eight more requests can wait. After
+  that, the API returns `503` with a `Retry-After` header.
+- Uploads that stall for 30 seconds, or take more than 120 seconds, get `408`. The
+  server accepts at most 32 connections.
+- Image dimensions are read from the PNG header before Pillow opens the file. The API's
+  limit is 25 million pixels, lower than the CLI's 40 million, because one large page
+  holds up every waiting request.
+- A request whose client disconnected while waiting is skipped.
+- Image processing and building the JSON response run in a worker thread, so health
+  checks stay responsive. ONNX Runtime threads do not busy-wait between requests.
+- The application does not log images or recognised text, and responses are marked
+  `no-store`.
+- The API listens only on `127.0.0.1` by default because **it has no authentication**,
+  and then accepts only requests addressed to `127.0.0.1` or `localhost`. Add
+  authentication, HTTPS and rate limits before making it available to others.
 
 ## Known limits
 
@@ -125,5 +136,23 @@ the boxes will no longer match the original.
 - Tilted or sideways text may be found for redaction, but the engine does not rotate
   word crops before reading them.
 - Pages are resized to fit 1024 x 1024 for detection, so very small text on large pages
-  may be missed. The optional tiled view can help with redaction, but not reading.
+  may be missed, by reading and by redaction, with no warning: repeat checks look at the
+  page the same way. On a 6300 x 6000 test page, the detector still found 14 text regions
+  in 1000 x 900 pieces of the redacted page. With the optional tiled view, it found
+  none. Tiles help redaction only, not reading. Turning tiles
+  on automatically for large pages, and using them in the final check, would change
+  results, so it was not done after the freeze.
+- Very wide crops (more than 8:1) are read in overlapping parts, and the parts are
+  joined by matching their text. In a run of the same character, the overlap is
+  ambiguous, so a digit can be added or lost (4 of 5 long test numbers were wrong).
+  Joining by position within each part would fix this, but changes results.
+- Boxes are mapped back from the padded 1024 x 1024 input as docTR does, which can be
+  off by up to one input pixel (about 3 pixels on a 2480 x 3508 page).
+- A detected box that lies entirely in the padding is clipped to the image edge rather
+  than dropped. This has not been seen to happen.
+- 16-bit grayscale PNGs ignore a transparent colour (it is shown as black, not white).
+- Box margins are 30% of each box's shorter side, so boxes that join a block of text
+  get very large margins and can mask much more than the text.
+- Every image has a fixed cost: even a 1 x 1 image is scaled to 1024 x 1024 and checked
+  at least four times, which took about 3.5 seconds on the test laptop.
 - Inpainting can damage backgrounds, lines and logos near text.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 import struct
 import subprocess
 import sys
@@ -201,6 +202,61 @@ class RecognitionTests(unittest.TestCase):
         self.assertEqual(join_text("1234567X", "X4567890", 0.6), "1234567890")
         self.assertEqual(join_text("abc", "", 0.5), "abc")
 
+    @unittest.expectedFailure
+    def test_known_limit_repeated_characters_in_the_overlap(self):
+        # A known limit, listed in the README: in a run of one character, any overlap
+        # length matches, so the joined text can gain or lose a character. Fixing this
+        # changes engine results. This test will pass once the join uses positions.
+        # "4111111111111111" in two parts that overlap by half. Each part reads 11
+        # characters, and after the cut characters are dropped, 4 of them overlap. The
+        # text match cannot tell 3 from 4, picks 3, and adds an extra "1", as the real
+        # model did with this number.
+        self.assertEqual(join_text("41111111111", "11111111111", 0.5), "4111111111111111")
+
+
+class DetectorTests(unittest.TestCase):
+    def test_box_score_filter_and_opening(self):
+        probability = np.zeros((100, 200), dtype=np.float32)
+        probability[10:30, 20:120] = 0.9  # a clear word
+        probability[60:80, 20:120] = 0.15  # above the binary threshold, but a weak score
+        probability[90, 190] = 0.9  # one pixel of noise, removed by the opening
+        boxes = find_boxes(probability, binary_threshold=0.1, box_threshold=0.3, unclip_ratio=1.0)
+        self.assertEqual(len(boxes), 1)
+        top = boxes[0][1] * 100
+        self.assertLess(top, 10 + 1)
+
+    def test_normal_regions_are_always_part_of_redaction(self):
+        from textrecognizer.config import DetectorConfig
+        from textrecognizer.detection import OnnxTextDetector
+
+        detector = OnnxTextDetector.__new__(OnnxTextDetector)  # no model needed
+        detector.config = DetectorConfig(
+            Path("x"), (64, 64), np.zeros(3), np.ones(3), 0.3, 0.3, 1.0
+        )
+        detector.redaction_threshold = 0.05
+        probability = np.zeros((64, 64), dtype=np.float32)
+        probability[10:20, 5:40] = 0.9
+        probability[40:50, 5:40] = 0.1  # found only at the lower redaction threshold
+        detector.probability_map = lambda image: probability
+        detection = detector.detect(np.zeros((64, 64, 3), np.uint8))
+        self.assertEqual(len(detection.words), 1)
+        self.assertEqual(len(detection.redaction), 3)  # the word, plus both loose regions
+        np.testing.assert_array_equal(detection.redaction[0], detection.words[0])
+
+    def test_box_mapping_error_from_padding_is_at_most_one_input_pixel(self):
+        # Known limit: padding is removed as docTR does, assuming exact centring.
+        for height, width in ((3508, 2480), (100, 7000), (1000, 999)):
+            with self.subTest(size=(height, width)):
+                scale = 1024 / max(height, width)
+                inner_h, inner_w = int(height * scale), int(width * scale)
+                top = math.ceil((1024 - inner_h) / 2)
+                left = math.ceil((1024 - inner_w) / 2)
+                # A box exactly at the image's top-left corner in the padded input.
+                box = np.array([[left / 1024, top / 1024, (left + 10) / 1024, (top + 10) / 1024]])
+                mapped = remove_padding(box, height, width)[0]
+                error = max(abs(mapped[0]) * width, abs(mapped[1]) * height)
+                self.assertLessEqual(error, max(height, width) / 1024 + 1e-6)
+
 
 class RedactionTests(unittest.TestCase):
     def test_mask_covers_the_box_and_its_margin(self):
@@ -373,6 +429,31 @@ class EngineTests(unittest.TestCase):
             result = self.engine(detector, "x").process(image)
             self.assertEqual(result.redacted_image.min(), 255)
 
+    def test_reversed_and_read_only_arrays_work_with_extra_views(self):
+        read_only = self.image.copy()
+        read_only.setflags(write=False)
+        views = RedactionSettings(views=("rotated", "padded", "tiles"))
+        for image in (self.image[:, :, ::-1], self.image[::-1], read_only):
+            detector = FakeDetector(Detection(self.box, self.box))
+            result = self.engine(detector, "x", redaction=views).process(image)
+            self.assertEqual(result.redacted_image.shape, image.shape)
+            self.assertEqual(result.redacted_image.min(), 255)
+
+    @unittest.skipUnless(
+        all((ROOT / "models" / name).exists() for name in ("detector.onnx", "recogniser.onnx")),
+        "the ONNX models are not in models/",
+    )
+    def test_real_models_mask_every_word_and_change_nothing_else(self):
+        image = decode_png((ROOT / "samples" / "invoice.png").read_bytes())
+        result = OCREngine.from_pretrained(ROOT / "models").process(image)
+        self.assertEqual(len(result.words), 27)
+        masked = result.redaction_mask > 0
+        for word in result.words:
+            top, left, bottom, right = word.bounding_box
+            self.assertTrue(masked[top:bottom, left:right].all(), word.word)
+        unchanged = (result.redacted_image == image).all(axis=2)
+        self.assertTrue(unchanged[~masked].all())
+
     def test_invalid_arrays_are_rejected(self):
         engine = self.engine(FakeDetector(NOTHING))
         for image in (np.zeros((4, 4), np.uint8), np.zeros((4, 4, 3)), None):
@@ -423,6 +504,29 @@ class ModelConfigTests(unittest.TestCase):
         self.config["recogniser"]["ctc_blank_index"] = 0
         with self.assertRaisesRegex(ModelError, "CTC blank index"):
             self.load()
+
+    def test_model_sizes_must_match_the_settings(self):
+        from textrecognizer.runtime import check_model_shapes
+
+        def session(input_shape, output_shape):
+            fake = mock.Mock()
+            fake.get_inputs.return_value = [mock.Mock(shape=input_shape)]
+            fake.get_outputs.return_value = [mock.Mock(shape=output_shape)]
+            return fake
+
+        good = session(["batch", 3, 32, 128], ["batch", "time", 127])
+        check_model_shapes(good, "rec.onnx", (32, 128), 127)
+        with self.assertRaisesRegex(ModelError, "expects input"):
+            check_model_shapes(good, "rec.onnx", (64, 128), 127)
+        with self.assertRaisesRegex(ModelError, "126 output classes"):
+            check_model_shapes(session(["batch", 3, 32, 128], ["b", "t", 126]), "r", (32, 128), 127)
+
+    def test_model_file_changed_after_the_check_is_refused_at_load(self):
+        from textrecognizer.runtime import create_session
+
+        path = self.folder / "detector.onnx"
+        with self.assertRaisesRegex(ModelError, "does not match its checksum"):
+            create_session(path, sha256="0" * 64)
 
     def test_read_error_without_a_filename_names_the_folder(self):
         error = OSError(5, "Input/output error")  # no filename, as from a failing disk

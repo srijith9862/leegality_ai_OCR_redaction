@@ -133,10 +133,15 @@ def main() -> None:
         },
         "recogniser": {
             "architecture": RECOGNISER,
+            # verify_onnx and the ZIP builder look for this file in checkpoints/ and
+            # check it against weights_sha256.
             "weights": (
                 args.recogniser_checkpoint.name
                 if args.recogniser_checkpoint
                 else "docTR pretrained"
+            ),
+            "weights_sha256": (
+                sha256(args.recogniser_checkpoint) if args.recogniser_checkpoint else None
             ),
             "file": rec_path.name,
             "sha256": sha256(rec_path),

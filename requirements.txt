@@ -1,14 +1,25 @@
 # Everything: the engine, CLI, API, tests, training, evaluation and export.
 # To run only the engine, CLI and API, use the smaller requirements-inference.txt.
 # Tested with Python 3.14 on Windows, CPU only.
+#
+# Install the CPU build of PyTorch first, from PyTorch's own index only:
+#   python -m pip install --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.15.0+cpu torchvision==0.29.2+cpu
+# Then install this file, which uses only PyPI. Keeping the two indexes apart means no
+# package can be taken from the wrong one.
 
-# Engine, CLI and API
--r requirements-inference.txt
+# Engine, CLI and API. This list matches requirements-inference.txt, except that it
+# uses opencv-python, because docTR needs that package. Installing both OpenCV
+# packages in one environment would break OpenCV.
+numpy==2.5.4
+onnxruntime==1.32.0
+opencv-python==5.1.0.95
+pillow==13.0.0
+pyclipper==1.4.0
+fastapi==0.165.0
+python-multipart==0.0.34
+uvicorn==0.55.0
 
-# The extra index provides CPU builds of PyTorch.
---extra-index-url https://download.pytorch.org/whl/cpu
-
-# Training, evaluation and export
+# Training, evaluation and export. PyTorch is already installed by the step above.
 torch==2.15.0
 torchvision==0.29.2
 python-doctr==1.2.0

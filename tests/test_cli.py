@@ -7,6 +7,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -135,12 +136,80 @@ class CliTests(unittest.TestCase):
             code, errors = self.run_with_result(result, "image.png")
         self.assertEqual(code, 1)
         self.assertIn("open in another program", errors)
-        self.assertIn("were kept as", errors)
         backups = list(self.folder.glob(".image_text-*.old"))
         self.assertEqual(len(backups), 1)
-        self.assertIn(str(backups[0]), errors)
+        self.assertIn(f"the previous image_text.json is now {backups[0]}", errors)
+        self.assertIn("Any file now named image_text.json is from this run", errors)
         self.assertEqual(backups[0].read_bytes(), b"old json")  # never partly rewritten
         self.assertEqual(png_path.read_bytes(), b"old png")
+
+    def test_read_only_or_folder_outputs_are_refused_before_any_change(self):
+        result = OCRResult([], np.full((8, 8, 3), 255, np.uint8))
+        json_path = self.folder / "image_text.json"
+        png_path = self.folder / "image_redacted.png"
+        json_path.write_bytes(b"old json")
+        png_path.write_bytes(b"old png")
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("root can write to read-only files")
+        png_path.chmod(stat.S_IREAD)
+
+        def writable_again():  # so the temporary folder can be deleted
+            with contextlib.suppress(OSError):
+                png_path.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+        self.addCleanup(writable_again)
+        code, errors = self.run_with_result(result, "image.png")
+        self.assertEqual(code, 1)
+        self.assertIn(f"the existing file is read-only: {png_path}", errors)
+        self.assertEqual(json_path.read_bytes(), b"old json")
+        self.assertEqual(png_path.read_bytes(), b"old png")
+        self.assertEqual(
+            self.files(), ["image.png", "image_redacted.png", "image_text.json"]
+        )
+
+        png_path.chmod(stat.S_IREAD | stat.S_IWRITE)
+        png_path.unlink()
+        json_path.unlink()
+        json_path.mkdir()
+        (json_path / "keep.txt").write_text("user data")
+        code, errors = self.run_with_result(result, "image.png")
+        self.assertEqual(code, 1)
+        self.assertIn("already exists and is not a file", errors)
+        self.assertEqual((json_path / "keep.txt").read_text(), "user data")
+        self.assertEqual(self.files(), ["image.png", "image_text.json"])
+
+    def test_a_backup_that_cannot_be_deleted_is_reported(self):
+        result = OCRResult([], np.full((8, 8, 3), 255, np.uint8))
+        (self.folder / "image_text.json").write_bytes(b"old json")
+        (self.folder / "image_redacted.png").write_bytes(b"old png")
+        unlink = Path.unlink
+
+        def locked_backup(path, missing_ok=False):
+            if path.suffix == ".old":
+                raise PermissionError(13, "in use")
+            unlink(path, missing_ok=missing_ok)
+
+        with mock.patch.object(Path, "unlink", locked_backup):
+            code, errors = self.run_with_result(result, "image.png")
+        self.assertEqual(code, 0)
+        self.assertEqual(errors.count("warning: could not delete the previous results"), 2)
+
+    def test_models_folder_can_be_set_by_environment(self):
+        image = self.folder / "image.png"
+        image.write_bytes(encode_png(np.full((8, 8, 3), 255, np.uint8)))
+        with mock.patch.dict(os.environ, {"TEXTRECOGNIZER_MODELS": str(self.folder / "x")}):
+            code, errors = self.run_cli(image)
+        self.assertEqual(code, 1)
+        self.assertIn("model file not found", errors)
+        self.assertIn(str(self.folder / "x"), errors)
+
+    def test_image_over_the_pixel_limit_returns_2(self):
+        image = self.folder / "big.png"
+        Image.new("1", (8000, 6000)).save(image)  # 48 million pixels
+        code, errors = self.run_cli(image)
+        self.assertEqual(code, 2)
+        self.assertIn("image is too large", errors)
+        self.assertEqual(self.files(), ["big.png"])
 
     def test_ctrl_c_while_saving_keeps_the_files_matched(self):
         json_path = self.folder / "image_text.json"

@@ -13,10 +13,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import re
 import subprocess
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,7 +41,8 @@ REQUIRED = {
     *EXTRA_FILES,
 }
 BLOCKED_PARTS = {".git", ".venv", "__pycache__", "data", "outputs", "dist", ".claude"}
-BLOCKED_SUFFIXES = {".pdf", ".parquet", ".zip", ".env", ".log", ".pyc", ".npz"}
+BLOCKED_SUFFIXES = {".pdf", ".parquet", ".zip", ".env", ".log", ".pyc", ".npz", ".pem", ".key"}
+BLOCKED_NAMES = {"plan.md", ".pypirc", ".netrc", ".npmrc", "id_rsa", "id_ed25519"}
 BINARY_SUFFIXES = {".onnx", ".pt", ".png"}
 PRIVATE_PATTERNS = {
     "a Windows user folder": re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+\w", re.IGNORECASE),
@@ -55,9 +58,28 @@ ALLOWED_EMAIL_DOMAINS = ("@example.com", "@example.org")
 
 
 def git(*arguments: str) -> str:
-    return subprocess.run(
-        ["git", *arguments], cwd=ROOT, capture_output=True, text=True, check=True
-    ).stdout
+    try:
+        return subprocess.run(
+            ["git", *arguments], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout
+    except FileNotFoundError:
+        raise SystemExit("Git is needed to build the ZIP, but it was not found") from None
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f"git {' '.join(arguments)} failed: {error.stderr.strip()}") from None
+
+
+def is_blocked(name: str) -> bool:
+    """Files that must never be in the ZIP, even if they are in Git."""
+    path = PurePosixPath(name)
+    return bool(
+        # training/data contains code. Only a top-level data folder is blocked.
+        (set(path.parts) - {"data"}) & BLOCKED_PARTS
+        or path.parts[0] == "data"
+        or path.suffix.lower() in BLOCKED_SUFFIXES
+        # Names such as .env have no suffix, so they are checked by name.
+        or path.name.lower() in BLOCKED_NAMES
+        or path.name.lower().startswith(".env")
+    )
 
 
 def collect_files() -> list[str]:
@@ -70,32 +92,63 @@ def collect_files() -> list[str]:
     missing += sorted(REQUIRED - set(files))
     if missing:
         raise SystemExit(f"required files are missing: {missing}")
-    blocked = [
-        name
-        for name in files
-        # training/data contains code. Only a top-level data folder is blocked.
-        if (set(PurePosixPath(name).parts) - {"data"}) & BLOCKED_PARTS
-        or PurePosixPath(name).parts[0] == "data"
-        or PurePosixPath(name).suffix.lower() in BLOCKED_SUFFIXES
-        or PurePosixPath(name).name.upper() == "PLAN.MD"
-    ]
+    blocked = [name for name in files if is_blocked(name)]
     if blocked:
         raise SystemExit(f"private or unwanted files would be included: {blocked}")
     return files
 
 
 def check_models() -> None:
+    """Check the models and the selected checkpoint against config.json."""
     config = json.loads((ROOT / "models/config.json").read_text(encoding="utf-8"))
-    for part in ("detector", "recogniser"):
-        path = ROOT / "models" / config[part]["file"]
-        if hashlib.sha256(path.read_bytes()).hexdigest() != config[part]["sha256"]:
+    expected = {
+        ROOT / "models" / config[part]["file"]: config[part]["sha256"]
+        for part in ("detector", "recogniser")
+    }
+    checkpoint = ROOT / "checkpoints" / config["recogniser"]["weights"]
+    if checkpoint.relative_to(ROOT).as_posix() not in EXTRA_FILES:
+        raise SystemExit(f"the included recogniser was not exported from {EXTRA_FILES[2]}")
+    expected[checkpoint] = config["recogniser"]["weights_sha256"]
+    for path, checksum in expected.items():
+        if hashlib.sha256(path.read_bytes()).hexdigest() != checksum:
             raise SystemExit(f"{path.name} does not match its checksum in config.json")
+
+
+def expanded_parts(name: str, content: bytes) -> list[bytes]:
+    """Compressed data inside a file, so that it can be searched too.
+
+    PNG text chunks (zTXt, iTXt) and the entries of PyTorch checkpoints (ZIP files)
+    are compressed, so a plain search would not find text inside them.
+    """
+    suffix = PurePosixPath(name).suffix.lower()
+    parts: list[bytes] = []
+    if suffix == ".png":
+        position = 8
+        while position + 8 <= len(content):
+            length = int.from_bytes(content[position : position + 4], "big")
+            kind = content[position + 4 : position + 8]
+            data = content[position + 8 : position + 8 + length]
+            position += 12 + length
+            if kind == b"zTXt":
+                keyword, _, rest = data.partition(b"\0")
+                parts.append(keyword + b" " + zlib.decompress(rest[1:]))
+            elif kind == b"iTXt":
+                keyword, _, rest = data.partition(b"\0")
+                compressed = rest[:1] == b"\1"
+                text = rest[2:].split(b"\0", 2)[-1]  # after language and translated keyword
+                parts.append(keyword + b" " + (zlib.decompress(text) if compressed else text))
+    elif suffix == ".pt" and zipfile.is_zipfile(io.BytesIO(content)):
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            parts += [archive.read(entry) for entry in archive.namelist()]
+            parts.append("\n".join(archive.namelist()).encode())
+    return parts
 
 
 def find_private_content(name: str, content: bytes, terms: list[str]) -> list[str]:
     problems = []
+    blobs = [content, *expanded_parts(name, content)]
     # Model files can contain paths saved during export, so check every file for these.
-    lowered = content.lower()
+    lowered = b"\n".join(blob.lower() for blob in blobs)
     for term in terms:
         if term.lower().encode() in lowered or term.lower().encode("utf-16-le") in lowered:
             problems.append("a private term given for this build")
@@ -103,7 +156,8 @@ def find_private_content(name: str, content: bytes, terms: list[str]) -> list[st
         if b"\\users\\" in lowered or b"/users/" in lowered or b"/home/" in lowered:
             problems.append("a user folder inside a binary file")
         return problems
-    text = content.decode("utf-8")
+    # Replace bytes that are not UTF-8, so that an unusual file is still searched.
+    text = content.decode("utf-8", errors="replace")
     for description, pattern in PRIVATE_PATTERNS.items():
         for match in pattern.finditer(text):
             if description == "an email address" and match.group().lower().endswith(
@@ -113,6 +167,18 @@ def find_private_content(name: str, content: bytes, terms: list[str]) -> list[st
             problems.append(description)
             break
     return problems
+
+
+def normalise_line_endings(name: str, content: bytes) -> bytes:
+    """Use the line endings each launcher needs, whatever the working copy has."""
+    unix = content.replace(b"\r\n", b"\n")
+    if name in EXECUTABLE:
+        # Windows line endings would stop this script from running on Linux or macOS.
+        return unix
+    if PurePosixPath(name).suffix.lower() == ".cmd":
+        # Batch files can misbehave with Unix line endings.
+        return unix.replace(b"\n", b"\r\n")
+    return content
 
 
 def main() -> None:
@@ -132,10 +198,7 @@ def main() -> None:
     for name in files:
         content = (ROOT / name).read_bytes()
         problems += [f"{name}: {p}" for p in find_private_content(name, content, args.private_term)]
-        if name in EXECUTABLE:
-            # Windows line endings would stop this script from running on Linux or macOS.
-            content = content.replace(b"\r\n", b"\n")
-        contents[name] = content
+        contents[name] = normalise_line_endings(name, content)
     if problems:
         raise SystemExit("possible private information found:\n  " + "\n  ".join(problems))
 

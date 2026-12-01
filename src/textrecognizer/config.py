@@ -22,6 +22,7 @@ class DetectorConfig:
     binary_threshold: float
     box_threshold: float
     unclip_ratio: float
+    sha256: str | None = None  # checked again on the bytes that are loaded
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class RecogniserConfig:
     std: np.ndarray
     vocab: str
     blank_index: int
+    sha256: str | None = None  # checked again on the bytes that are loaded
 
 
 @dataclass(frozen=True)
@@ -45,7 +47,7 @@ class RedactionSettings:
     """
 
     threshold: float = 0.05
-    expand_ratio: float = 0.30  # of the box height, added to every side
+    expand_ratio: float = 0.30  # of the box's shorter side, added to every side
     min_expand: int = 2  # pixels
     inpaint_radius: int = 3
     extra_passes: int = 2
@@ -73,6 +75,9 @@ class EngineSettings:
     redaction: RedactionSettings = field(default_factory=RedactionSettings)
     threads: int | None = None  # None uses up to 4 threads
     recognition_batch_size: int = 64
+    # False stops ONNX Runtime threads busy-waiting between runs. Results do not change;
+    # this saves CPU in a service that is often idle.
+    idle_spinning: bool = True
 
     def __post_init__(self) -> None:
         if self.recognition_batch_size < 1:
@@ -95,6 +100,7 @@ def load_model_config(directory: Path) -> tuple[DetectorConfig, RecogniserConfig
             binary_threshold=float(det["binary_threshold"]),
             box_threshold=float(det["box_threshold"]),
             unclip_ratio=float(det["unclip_ratio"]),
+            sha256=det["sha256"],
         )
         recogniser = RecogniserConfig(
             path=_checked_file(directory, rec),
@@ -103,6 +109,7 @@ def load_model_config(directory: Path) -> tuple[DetectorConfig, RecogniserConfig
             std=np.asarray(rec["std"], dtype=np.float32),
             vocab=rec["vocab"],
             blank_index=int(rec["ctc_blank_index"]),
+            sha256=rec["sha256"],
         )
     except FileNotFoundError as error:
         raise ModelError(f"model file not found: {error.filename}") from error

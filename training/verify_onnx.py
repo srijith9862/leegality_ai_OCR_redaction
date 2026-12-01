@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import sys
 from pathlib import Path
 
 import cv2
@@ -204,10 +205,48 @@ def check_config() -> dict:
 def configured_checkpoint(config_path: Path = MODELS / "config.json") -> Path | None:
     """Return the checkpoint that the recogniser in ``models/`` was exported from.
 
-    ``export_onnx`` records the checkpoint's file name. None means the pretrained model (A).
+    ``export_onnx`` records the checkpoint's file name and checksum. None means the
+    pretrained model (A). Raises ValueError if the file in ``checkpoints/`` is missing
+    or is not the one that was exported.
     """
-    weights = json.loads(config_path.read_text(encoding="utf-8"))["recogniser"]["weights"]
-    return None if weights == PRETRAINED else CHECKPOINTS / weights
+    recogniser = json.loads(config_path.read_text(encoding="utf-8"))["recogniser"]
+    if recogniser["weights"] == PRETRAINED:
+        return None
+    path = CHECKPOINTS / recogniser["weights"]
+    if not path.is_file():
+        raise ValueError(f"checkpoint not found: {path}")
+    expected = recogniser.get("weights_sha256")
+    if expected and sha256(path) != expected:
+        raise ValueError(f"{path} is not the checkpoint the included model was exported from")
+    return path
+
+
+def choose_checkpoint(
+    checkpoint: Path | None,
+    pretrained: bool,
+    config_path: Path = MODELS / "config.json",
+) -> tuple[Path | None, str | None]:
+    """Pick the PyTorch weights to compare with, and say if they differ from the export.
+
+    Returns the checkpoint (None for the pretrained model) and an optional note.
+    """
+    configured = configured_checkpoint(config_path)
+    if pretrained:
+        chosen = None
+    elif checkpoint is not None:
+        if not checkpoint.is_file():
+            raise ValueError(f"checkpoint not found: {checkpoint}")
+        chosen = checkpoint
+    else:
+        return configured, None
+    same = (chosen is None and configured is None) or (
+        chosen is not None and configured is not None and sha256(chosen) == sha256(configured)
+    )
+    note = None if same else (
+        "these weights are not the ones models/recogniser.onnx was exported from, "
+        "so the recogniser check is expected to fail"
+    )
+    return chosen, note
 
 
 def main() -> None:
@@ -223,12 +262,14 @@ def main() -> None:
     recogniser_choice.add_argument("--pretrained-recogniser", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("reports/onnx_parity.json"))
     args = parser.parse_args()
-    if args.pretrained_recogniser:
-        checkpoint = None
-    else:
-        checkpoint = args.recogniser_checkpoint or configured_checkpoint()
-    if checkpoint is not None and not checkpoint.is_file():
-        parser.error(f"checkpoint not found: {checkpoint}")
+    try:
+        checkpoint, note = choose_checkpoint(
+            args.recogniser_checkpoint, args.pretrained_recogniser
+        )
+    except ValueError as error:
+        parser.error(str(error))
+    if note:
+        print(f"note: {note}", file=sys.stderr)
 
     report = {
         "versions": {

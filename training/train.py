@@ -78,9 +78,17 @@ class Source:
 
 
 def build_sources(
-    run: str, model: nn.Module, config: TrainingConfig, rng: np.random.Generator
+    run: str,
+    model: nn.Module,
+    config: TrainingConfig,
+    rng: np.random.Generator,
+    *,
+    save_filter: bool = True,
 ) -> tuple[list[tuple[Source, int]], dict[str, int]]:
-    """Return each data source with its number of crops per batch, plus the counts."""
+    """Return each data source with its number of crops per batch, plus the counts.
+
+    ``save_filter`` controls whether the list of filtered-out IIIT-5K crops is saved.
+    """
     vocab = model.cfg["vocab"]
     all_iiit = load_iiit("train")
     iiit = [crop for crop in all_iiit if is_trainable(crop, vocab, TIME_STEPS)]
@@ -88,7 +96,7 @@ def build_sources(
     if run == "B":
         return [(Source(iiit, rng, add_lines=False), config.batch_size)], counts
 
-    iiit = filter_iiit(iiit, predict(TorchTextRecogniser(model), iiit))
+    iiit = filter_iiit(iiit, predict(TorchTextRecogniser(model), iiit), save=save_filter)
     all_cord = load_cord("train", with_margin=True)
     cord = [crop for crop in all_cord if is_trainable(crop, vocab, TIME_STEPS)]
     counts |= {
@@ -138,7 +146,10 @@ def main() -> None:
 
     model = load_recogniser()
     recogniser = TorchTextRecogniser(model)
-    sources, counts = build_sources(args.run, model, config, rng)
+    # A timing run saves nothing, not even the list of filtered-out crops.
+    sources, counts = build_sources(
+        args.run, model, config, rng, save_filter=not args.time_only
+    )
     model.exportable = False
     optimiser = torch.optim.AdamW(
         model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay
@@ -204,6 +215,7 @@ def main() -> None:
         "training_crops": counts,
         "baseline_A": {"scores": asdict(baseline), "metrics": baseline_metrics},
         "finished": False,
+        "stopped_early": False,
         "history": [],
     }
     log_path = REPORTS / f"training_{args.run}.json"
@@ -244,7 +256,8 @@ def main() -> None:
         save_log()
         print(json.dumps(entry), "(best so far)" if improved else "", flush=True)
         if without_improvement >= config.patience:
-            log["stopped_early"] = True
+            # Running out of patience at the last evaluation is not an early stop.
+            log["stopped_early"] = update < config.updates
             break
 
     log["finished"] = True

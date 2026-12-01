@@ -65,6 +65,12 @@ not define the prefix. It is strong evidence, not proof.
 - 509 prefixes appear in both the official training and test splits.
 - They cover 1,721 of 2,000 training crops and 2,067 of 3,000 test crops.
 - 933 test crops have a prefix that is not in the official training split.
+- Within those 509 prefixes, no file number appears in both splits. For example, prefix
+  1099 has training files 1-4, 8-11 and 15-18, and test files 5-7, 12-14 and 19-22. This
+  fits one numbering per source image, with its words divided between the splits.
+- A prefix is not a perfect source ID: the only pixel-identical images in IIIT-5K,
+  `train/1050_4.png` and `train/1053_4.png`, have different prefixes. Both are in the
+  training split, so this does not leak into validation or test.
 
 Removing the overlapping crops would leave only 279 for training. Keep the official
 split, and report results for all 3,000 test crops **and** the 933 with unseen prefixes.

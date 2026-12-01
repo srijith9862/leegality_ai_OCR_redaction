@@ -81,6 +81,12 @@ def main() -> None:
     args = parser.parse_args()
     if args.split == "test" and not args.final_test:
         parser.error("the test pages are for the final run only; add --final-test to use them")
+    output = args.output or Path(f"reports/pipeline_{args.split}.json")
+    if args.split == "test" and output.exists():
+        parser.error(
+            f"{output} already exists. The test pages are used once, so it is never "
+            "replaced. Move it first only if a new final run is really intended."
+        )
 
     engine = OCREngine.from_pretrained("models")
     labelled = predicted = found = read = page_count = pages_with_warning = 0
@@ -150,7 +156,6 @@ def main() -> None:
             "redaction coverage cannot show missed text that has no label."
         ),
     }
-    output = args.output or Path(f"reports/pipeline_{args.split}.json")
     text = json.dumps(report, indent=2)
     output.write_text(text + "\n", encoding="utf-8")
     print(text)

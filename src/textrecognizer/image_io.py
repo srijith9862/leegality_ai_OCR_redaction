@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import io
-import warnings
+import struct
 
 import numpy as np
 from PIL import Image
@@ -11,32 +11,42 @@ from PIL import Image
 from .types import ImageError, ImageTooLargeError
 
 DEFAULT_MAX_PIXELS = 40_000_000
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 def decode_png(data: bytes, max_pixels: int = DEFAULT_MAX_PIXELS) -> np.ndarray:
     """Decode a PNG to RGB, with transparent areas placed on white.
 
-    The size in the header is checked before any pixels are decoded.
+    The size in the header is checked before Pillow opens the file, so no pixels are
+    decoded for an image that is too large, and Pillow's own size warning does not
+    appear for sizes this limit allows.
     """
+    _check_header_size(data, max_pixels)
     try:
-        with warnings.catch_warnings():
-            # The max_pixels check below replaces Pillow's size warning.
-            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
-                width, height = image.size
-                if width * height > max_pixels:
-                    raise ImageTooLargeError(
-                        f"image is too large: {width} x {height} pixels "
-                        f"(limit: {max_pixels:,} pixels)"
-                    )
-                image.load()
-                return _to_rgb(image)
-    except ImageError:
+        with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
+            _check_size(*image.size, max_pixels)
+            image.load()
+            return _to_rgb(image)
+    except (ImageError, MemoryError):
         raise
     except Image.DecompressionBombError as error:
         raise ImageTooLargeError("image is too large") from error
     except Exception as error:  # Pillow raises several error types for damaged files
         raise ImageError("not a valid PNG image") from error
+
+
+def _check_header_size(data: bytes, max_pixels: int) -> None:
+    """Read the width and height from the PNG header (IHDR), if it is there."""
+    if data[:8] == PNG_SIGNATURE and data[12:16] == b"IHDR" and len(data) >= 24:
+        width, height = struct.unpack(">II", data[16:24])
+        _check_size(width, height, max_pixels)
+
+
+def _check_size(width: int, height: int, max_pixels: int) -> None:
+    if width * height > max_pixels:
+        raise ImageTooLargeError(
+            f"image is too large: {width} x {height} pixels (limit: {max_pixels:,} pixels)"
+        )
 
 
 def _to_rgb(image: Image.Image) -> np.ndarray:

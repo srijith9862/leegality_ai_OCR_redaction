@@ -1,10 +1,11 @@
 # Only what the engine, CLI and API need. PyTorch and docTR are not required.
 # Tested with Python 3.14 on Windows, CPU only.
 
-# Engine and CLI
+# Engine and CLI. The headless OpenCV build does not need the graphics libraries
+# that minimal Linux servers and containers leave out.
 numpy==2.5.4
 onnxruntime==1.32.0
-opencv-python==5.1.0.95
+opencv-python-headless==5.1.0.95
 pillow==13.0.0
 pyclipper==1.4.0
 

@@ -31,6 +31,12 @@ because of the test results. Any later fixes are listed in
 \* Ignores letter case and punctuation. These results cover all 3,000 test crops, and
 the 933 whose filename prefix is not in the official training split.
 
+"CORD amounts" are words whose label is a whole price or quantity: a number with
+thousands groups, such as `45,500`, or with two decimals, such as `12.00`, optionally
+after a currency sign (`$`, `Rp`, `IDR` and others). There are 625 in the test set. The
+simple pattern in `training/metrics.py` misses some prices written with other
+characters, such as `@28,000`, and includes values such as `0.00`.
+
 More results for C, using exact text unless stated otherwise:
 
 | Test set | Exact match (95% interval) | Precision\*\* | Recall\*\* | Mean edit distance | Character error rate |
@@ -42,8 +48,14 @@ More results for C, using exact text unless stated otherwise:
 IIIT-5K labels leave out visible punctuation, so exact-text results can mark correct
 punctuation as an error. Spaces are ignored because the model cannot produce them.
 
-A and C's CORD intervals overlap (A: 92.15-95.24%). C scored higher, but these results
-do not prove that the difference would appear on other data.
+A and C's CORD intervals overlap (A: 92.15-95.24%), but each of those intervals describes
+one model on its own. Comparing the two models on the same words is fairer. On
+validation, C read 1.42 points more CORD words correctly than A (95% interval 0.55 to
+2.33 points): 42 words only C got right, and 11 only A got right. C's checkpoint was
+chosen on that same validation data, so this gain may be slightly too high. Per-word
+test predictions were not saved, and the test sets are not used again, so there is no
+paired test result. These results do not prove that the difference would appear on
+other data.
 
 ### Full pages (100 CORD test receipts)
 
@@ -60,8 +72,10 @@ do not prove that the difference would appear on other data.
 | Mean page area masked | 13.8% |
 | Pages with a warning | **0** |
 
-CORD does not label all visible text. This can make precision look too low, and the
-redaction results cannot show missed text that has no label. "Fully covered" means at
+Only words the engine reports count as predictions. Detected regions that are read as
+empty are still redacted, but are left out of precision. CORD does not label all
+visible text. This can make precision look too low, and the redaction results cannot
+show missed text that has no label. "Fully covered" means at
 least 99.5% of the labelled area was masked. It does not prove that the image has no
 visible text. See the [redaction review](reports/redaction_review.md).
 
@@ -77,15 +91,22 @@ threads. Results are from 20 samples, after 3 warm-up runs. Times vary between c
 | Full page: read, redact and check | Not measured | **5.16 s** | 7.52 s |
 
 - **Threads:** the median full-page time was 9.60 s with 1 thread, 6.93 s with 2 and
-  5.16 s with 4. The engine uses up to 4 threads by default.
+  5.16 s with 4. The engine uses up to 4 threads by default. The thread count limits
+  ONNX Runtime only. OpenCV, used for redaction, chooses its own thread count, so the
+  1-thread time is not strictly single-threaded.
 - **Throughput:** 0.18 full pages per second, with 4 threads.
 - **Load time and memory:** models load in about 0.2 s. Peak memory was about 1.2 GB for
-  the engine, including the test images. These results are for the ONNX engine.
+  the engine, including the benchmark's validation images. These results are for the
+  ONNX engine.
+- **PyTorch timings** for the recogniser use A's weights. C has the same architecture,
+  so its speed is the same.
 - **Model sizes:** the detector is 42.3 MB and the recogniser is 18.1 MB.
-- **INT8 was not used.** Dynamic INT8 was only 4% faster for the recogniser with 4
-  threads (42.0 ms compared with 43.9 ms). It also lowered validation exact match by
-  0.32 percentage points on CORD and 0.50 on IIIT-5K. It failed both the speed rule
-  (at least 15% faster) and accuracy rule (no more than a 0.30-point drop).
+- **INT8 was not used.** With 4 threads, dynamic INT8 was only 4% faster for the
+  recogniser (42.0 ms compared with 43.9 ms). With 1 or 2 threads it was about 20%
+  faster (67.7 ms compared with 85.1 ms, and 37.3 ms compared with 46.7 ms). It lowered
+  validation exact match by 0.32 percentage points on CORD and 0.50 on IIIT-5K, so it
+  failed the accuracy rule (no more than a 0.30-point drop) at every thread count, and
+  the speed rule (at least 15% faster) at the default 4 threads.
 
 Redaction uses most of the full-page time. The detector runs three times to find text
 for redaction, then at least once more to check the result. Detailed results are in
@@ -102,8 +123,13 @@ for redaction, then at least once more to check the result. Detailed results are
 2. **Do not choose a model by IIIT-5K exact match.** On validation, this would have
    picked **B** (84.0%, compared with 79.5% for A and 80.5% for C), the worst model for
    receipts. The selection rule was committed before training. It ignores IIIT-5K case
-   and punctuation, limits losses on receipts and amounts, and requires a clear gain
-   over A.
+   and punctuation, limits losses on receipts and amounts, and requires the mean of
+   IIIT-5K and receipt scores to beat A by at least 0.5 points (95.985). C's selected
+   checkpoint scored 96.195, but only 5 of its 15 checkpoints cleared that bar, and the
+   one chosen was picked on the same validation data. IIIT-5K validation is close to
+   its ceiling (A and C both scored 95.0% on 200 crops, where one crop is 0.5 points),
+   so the gain comes from receipts. `training.evaluate` now records the rule's decision
+   in `reports/recognition_val.json`.
 3. **Use case-sensitive labels.** IIIT-5K's usual labels are all uppercase, but its
    character labels keep the original case. Apart from case, they match for all 5,000
    images.
@@ -134,6 +160,7 @@ Windows Long Path support. If this happens, move the project to a shorter path, 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-inference.txt
+.\.venv\Scripts\python.exe -m pip install --no-deps -e .
 ```
 
 **Linux or macOS:**
@@ -141,12 +168,32 @@ python -m venv .venv
 ```sh
 python3 -m venv .venv
 ./.venv/bin/python -m pip install -r requirements-inference.txt
+./.venv/bin/python -m pip install --no-deps -e .
 chmod +x textrecognizer
 ```
 
-This installs only what is needed to use the engine, CLI and API. To run every test, or
-to train, evaluate or export models, install `requirements.txt` instead. It also
-includes PyTorch, docTR and the test packages.
+This installs only what is needed to use the engine, CLI and API. The last `pip`
+command installs this project in editable mode. It creates the `textrecognizer` program
+in `.venv` and lets Python find the code without setting `PYTHONPATH`. It downloads
+packaging tools, so it needs internet access. The models stay in `models/`: a
+non-editable install would not find them unless `TEXTRECOGNIZER_MODELS` is set.
+
+To run every test, or to train, evaluate or export models, install PyTorch first, from
+PyTorch's own package index only, then `requirements.txt` from PyPI. Keeping the two
+indexes in separate commands stops a package from being taken from the wrong index:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.15.0+cpu torchvision==0.29.2+cpu
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Then run the editable install as above. The smaller installation uses the headless
+OpenCV package, which does not need the graphics libraries that minimal Linux servers
+leave out. The full installation uses `opencv-python`, because docTR needs it. Do not
+install both in one environment.
 
 The models are included. Once the packages are installed, the engine, CLI and API work
 offline. The Unix launcher works in Git Bash on Windows, but **has not been tested on
@@ -154,10 +201,16 @@ Linux or macOS**.
 
 ## Use the command-line tool
 
-**Windows:**
+**Windows PowerShell:**
 
 ```powershell
-.\textrecognizer.cmd samples\invoice.png
+.\.venv\Scripts\textrecognizer.exe samples\invoice.png
+```
+
+**Windows Command Prompt:** always put the filename in quotes.
+
+```bat
+textrecognizer.cmd "samples\invoice.png"
 ```
 
 **Linux, macOS or Git Bash:**
@@ -166,8 +219,12 @@ Linux or macOS**.
 ./textrecognizer samples/invoice.png
 ```
 
-On Windows, include `.cmd` because the Unix launcher has the same base name. In Command
-Prompt, put quotes around filenames that contain special characters such as `&`.
+**In PowerShell, do not use `textrecognizer.cmd` or `./textrecognizer`** (which
+PowerShell also runs as `textrecognizer.cmd`) with files you did not name yourself.
+PowerShell passes filenames to batch files without quotes, so characters such as `&`
+in a filename can run other commands. Quotes do not prevent this. The `.exe` program
+does not use Command Prompt, so it is not affected. All launchers ignore Python files
+in the current folder and any inherited `PYTHONPATH`.
 
 This creates two files beside the image, replacing any existing files with these names:
 
@@ -181,27 +238,32 @@ This creates two files beside the image, replacing any existing files with these
 
 Boxes use whole pixels in this order: `top, left, bottom, right`. Bottom and right are
 exclusive. Warnings and errors go to stderr. Exit codes are `0` for success, `1` for a
-model or file-writing error, and `2` for invalid input or incorrect usage. If either file
-cannot be saved, for example because it is open in another program, any existing results
-are left as they were.
+model or file-writing error, and `2` for invalid input or incorrect usage, including
+images with more than 40 million pixels.
 
-Use `--models FOLDER` to load models from another folder. The folder must contain both
-ONNX models and their matching `config.json`.
+Existing results that are read-only, or a folder with an output file's name, are
+refused before anything changes. If a file cannot be saved, for example because it is
+open in another program, the previous results are put back. If that also fails, the
+error message says where each previous file was kept and which files are from this run.
+
+Use `--models FOLDER`, or set `TEXTRECOGNIZER_MODELS`, to load models from another
+folder. The folder must contain both ONNX models and their matching `config.json`.
 
 ## Use the API
 
-Start the server:
+Start the server, after the editable install described in [Set up](#set-up). `-P` stops
+Python from importing files from the current folder.
 
 **Windows (PowerShell):**
 
 ```powershell
-$env:PYTHONPATH = "src"; .\.venv\Scripts\python.exe -m textrecognizer_api
+.\.venv\Scripts\python.exe -P -m textrecognizer_api
 ```
 
 **Linux or macOS:**
 
 ```sh
-PYTHONPATH=src ./.venv/bin/python -m textrecognizer_api
+./.venv/bin/python -P -m textrecognizer_api
 ```
 
 In another terminal, send an image. On Windows PowerShell, use `curl.exe`:
@@ -220,21 +282,35 @@ On Linux or macOS, use `curl` with the same options.
 
 | Error code | Meaning |
 |---|---|
-| `400` | The image is not a valid PNG, or the upload is invalid |
-| `413` | The file is over 20 MB, or the image has more than 40 million pixels |
-| `422` | The `image` field is missing or is not a file |
-| `503` | The server is busy; try again after the time in `Retry-After` |
+| `400` | The image is not a valid PNG, or the request used a host name that is not allowed |
+| `408` | The upload stalled for 30 seconds, or took more than 120 seconds in total |
+| `413` | The file is over 20 MiB (plus 64 KiB for the form data), or the image has more than 25 million pixels |
+| `422` | The `image` field is missing, is not a file, or the upload was cut off |
+| `503` | The server is busy; try again after the time in `Retry-After` (30 seconds) |
+
+The API processes one image at a time, with up to 8 more waiting. Further requests get
+`503` before their upload is read. Requests whose client disconnected while waiting are
+skipped. The server accepts at most 32 connections at once. The pixel limit is lower
+than the CLI's (25 million instead of 40 million) because a large page holds up every
+request behind it. On the test laptop, a page filled with copies of the sample invoice
+took 33 seconds at 40 million pixels and 19 seconds at 25 million, with a peak memory
+of about 1.7 GB in both cases. An A4 page scanned at 300 dpi is about 8.7 million
+pixels.
 
 Use `--host` and `--port` to change the address, or set `TEXTRECOGNIZER_MODELS` to use
-another model folder. **The API has no authentication.** It only accepts connections
-from the same computer by default. Add authentication, HTTPS and rate limits before
-making it available to others.
+another model folder. **The API has no authentication.** By default it only accepts
+connections from the same computer, and only requests addressed to `127.0.0.1` or
+`localhost`, which blocks web pages that try to reach it through DNS rebinding. Add
+authentication, HTTPS and rate limits before making it available to others.
+
+Images and recognised text are never logged, and responses are marked `no-store` so
+they are not cached. Uploads larger than 1 MB are briefly written to the system's
+temporary folder while they are received (FastAPI's normal behaviour), then deleted.
 
 ## Use the library
 
-Install the package with
-`python -m pip install --no-deps -e .`, or add `src` to `PYTHONPATH`. Use the Python
-from `.venv`. The editable install may need internet access to download its build tools.
+Use the Python from `.venv`, after the editable install described in
+[Set up](#set-up).
 
 ```python
 from pathlib import Path
@@ -265,14 +341,16 @@ tests that need extra packages are skipped.
 
 ## Train and reproduce the results
 
-Install `requirements.txt` first. The datasets are not included. Follow the
-[data report](reports/data_report.md) to download them, put them in the correct
-folders and check their checksums.
+Install PyTorch and `requirements.txt` first, as described in [Set up](#set-up). The
+datasets are not included. Follow the [data report](reports/data_report.md) to download
+them, put them in the correct folders and check their checksums.
 
 The commands below use `python`, so activate `.venv` first or use its full path. Run
 them from this folder. **They overwrite files in `reports/`, `checkpoints/` and
-`models/`, so work in a copy of this folder.** PyTorch and other library versions can
-cause small differences. The first model export downloads docTR's pretrained weights.
+`models/`, so work in a copy of this folder.** The test reports are the exception: the
+test commands refuse to replace an existing test report, because the test sets are used
+once. PyTorch and other library versions can cause small differences. The first model
+export downloads docTR's pretrained weights.
 
 ```sh
 # 1. Check the data and create the same splits
@@ -306,14 +384,28 @@ before C was chosen. To reproduce them, export A with
 train B again before running commands that use it.
 
 Training on the test laptop took 11 minutes for B and 23 minutes for C, including
-validation. B stopped early. The settings, training history and selected updates are in
-`reports/training_B.json` and `reports/training_C.json`.
+validation. B stopped early. C ran all 1,500 updates; `reports/training_C.json` says
+`"stopped_early": true` only because its patience ran out at the last evaluation. That
+has been fixed in `training/train.py`, but the saved log was left as it was produced.
+The settings, training history and selected updates are in `reports/training_B.json`
+and `reports/training_C.json`.
 
 ## Limitations
 
 - **Redaction can miss text.** The remaining text found in the visual check was sideways
   or cut off by an edge. Repeat checks use the same detector and can miss the same text,
   so **no warning does not mean the image is safe to share**.
+- **Very large pages can keep small text, with no warning.** The detector sees every
+  page at 1024 x 1024 pixels. On a 6300 x 6000-pixel test page made of copies of the
+  sample invoice, the detector still found 14 text regions in the redacted page when it
+  looked at it in 1000 x 900 pieces. With the `tiles` check turned on, it found none:
+  `RedactionSettings(views=("rotated", "padded", "tiles"))`. It is off by default
+  because it was not tuned on validation data.
+- **Long numbers can gain or lose a repeated digit.** Words more than 8 times wider than
+  they are tall, such as card, account and reference numbers, are read in overlapping
+  parts. Joining the parts can add or drop a digit in a run of the same digit. In a
+  test, `4111111111111111` was read with one extra `1`, and 4 of 5 such numbers were
+  wrong. Redaction is not affected. Check long numbers before relying on them.
 - **IIIT-5K validation scores were much higher than the test scores.** A scored 95.0%
   on validation but 82.63% on test, ignoring case and punctuation, even though it was
   not trained further. docTR may have used some of these images for pretraining, or the
@@ -326,9 +418,13 @@ validation. B stopped early. The settings, training history and selected updates
 - **Other financial documents have not been tested.** CORD contains receipts, and C was
   trained and tested on different pages from that dataset. The improvement may not
   apply to invoices, bank statements or other documents.
-- **IIIT-5K's official splits may share source images.** They share 509 filename
-  prefixes, which cover 2,067 of the 3,000 test crops. This is why results for unseen
-  prefixes are included. Near-duplicate images were not checked.
+- **IIIT-5K's official splits probably share source images.** They share 509 filename
+  prefixes, which cover 2,067 of the 3,000 test crops. Within those prefixes, no file
+  number appears in both splits (for example, prefix 1099 has train files 1-4, 8-11 and
+  15-18, and test files 5-7, 12-14 and 19-22), which suggests words from one image were
+  divided between the splits. This is why results for unseen prefixes are included. Near-duplicates were
+  not checked in general. The only pixel-identical images are two training crops with
+  different prefixes (`1050_4` and `1053_4`), so a prefix is not a perfect source ID.
 - **Handwriting has not been tested.** The rupee sign and scripts that do not use the
   Latin alphabet are not supported.
 - **Random lines were added to some CORD training crops**, but their effect was not
