@@ -40,16 +40,22 @@ def format_json(result: OCRResult) -> str:
 
 
 def save_outputs(result: OCRResult, image_path: Path) -> tuple[Path, Path]:
-    """Save both files without ever leaving a partly written file.
+    """Save both files, or leave any existing results unchanged.
 
-    Both are written to temporary files before either final file is replaced.
+    Both are written to temporary files first. If one final file cannot be replaced
+    (for example, because it is open in another program), any change already made to
+    the other is undone. This stops the JSON and PNG from coming from different runs.
     """
     json_path, png_path = output_paths(image_path)
     contents = {
         json_path: format_json(result).encode("utf-8"),
         png_path: encode_png(result.redacted_image),
     }
+    previous = {
+        target: target.read_bytes() if target.exists() else None for target in contents
+    }
     temporary: dict[Path, Path] = {}
+    replaced: list[Path] = []
     try:
         for target, data in contents.items():
             descriptor, name = tempfile.mkstemp(
@@ -60,6 +66,15 @@ def save_outputs(result: OCRResult, image_path: Path) -> tuple[Path, Path]:
                 handle.write(data)
         for target, source in temporary.items():
             os.replace(source, target)
+            replaced.append(target)
+    except OSError:
+        for target in replaced:
+            old = previous[target]
+            if old is None:
+                target.unlink(missing_ok=True)
+            else:
+                target.write_bytes(old)
+        raise
     finally:
         for source in temporary.values():
             source.unlink(missing_ok=True)
@@ -81,7 +96,19 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def allow_any_filename() -> None:
+    """Stop unusual filenames from causing an error when they are printed.
+
+    Saved or piped output on Windows may not support every character. Unsupported
+    characters are shown as codes instead.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+
+
 def main(arguments: list[str] | None = None) -> int:
+    allow_any_filename()
     args = build_parser().parse_args(arguments)
     try:
         image = decode_png(args.image.read_bytes())

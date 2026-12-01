@@ -5,6 +5,9 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -88,6 +91,70 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("could not save", errors)
         self.assertEqual(self.files(), ["image.png"])
+
+    def test_existing_results_stay_unchanged_if_one_file_cannot_be_replaced(self):
+        json_path = self.folder / "image_text.json"
+        png_path = self.folder / "image_redacted.png"
+        result = OCRResult([], np.full((8, 8, 3), 255, np.uint8))
+        replace = os.replace
+
+        def png_is_open(source, target):
+            if Path(target) == png_path:
+                raise PermissionError(13, "open in another program")
+            replace(source, target)
+
+        for existing in (True, False):
+            with self.subTest(existing=existing):
+                if existing:
+                    json_path.write_bytes(b"old json")
+                    png_path.write_bytes(b"old png")
+                with mock.patch.object(cli.os, "replace", png_is_open):
+                    self.assertEqual(self.run_with_result(result, "image.png")[0], 1)
+                if existing:
+                    self.assertEqual(json_path.read_bytes(), b"old json")
+                    self.assertEqual(png_path.read_bytes(), b"old png")
+                    json_path.unlink()
+                    png_path.unlink()
+                self.assertEqual(self.files(), ["image.png"])
+
+    def test_unreadable_model_file_has_a_clear_message(self):
+        image = self.folder / "image.png"
+        image.write_bytes(encode_png(np.full((8, 8, 3), 255, np.uint8)))
+        error = PermissionError(13, "Permission denied", "config.json")
+        with mock.patch("textrecognizer.config.Path.read_text", side_effect=error):
+            code, message = self.run_cli(image)
+        self.assertEqual(code, 1)
+        self.assertIn("could not read model file config.json", message)
+
+    def test_printing_supports_filenames_the_output_encoding_does_not(self):
+        output = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            code = cli.main([str(self.folder / "\u0930\u0938\u0940\u0926.png")])
+        output.flush()
+        self.assertEqual(code, 2)  # the file does not exist, but printing its name works
+        self.assertIn(b"\\u0930", output.buffer.getvalue())
+
+    def test_launcher_ignores_python_files_in_the_current_folder(self):
+        if os.name == "nt":
+            command = ["cmd", "/c", str(ROOT / "textrecognizer.cmd")]
+        elif shutil.which("sh"):
+            command = ["sh", str(ROOT / "textrecognizer")]
+        else:
+            self.skipTest("no shell is available")
+        for name in ("json", "argparse", "numpy", "textrecognizer"):
+            (self.folder / f"{name}.py").write_text("open('imported', 'w').close()\n")
+        environment = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        done = subprocess.run(
+            [*command, "missing.png"],
+            cwd=self.folder,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertFalse((self.folder / "imported").exists())
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn("could not read missing.png", done.stderr)
 
     @unittest.skipUnless(HAS_MODELS, "the ONNX models are not in models/")
     def test_real_models_read_and_remove_text(self):

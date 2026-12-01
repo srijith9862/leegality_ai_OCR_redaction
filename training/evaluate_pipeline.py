@@ -1,6 +1,6 @@
 """Score the complete engine on CORD pages: finding, reading and redacting text.
 
-The test pages need an explicit flag, and are only for the final Day 5 run.
+The test pages need an explicit flag, and are only for the final run.
 
 Limits of these scores:
 * CORD does not label all visible text, so precision can look lower than it really is.

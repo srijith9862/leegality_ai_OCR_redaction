@@ -20,7 +20,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from textrecognizer import ImageError, OCREngine, decode_png, encode_png
+from textrecognizer import (
+    ImageError,
+    ImageTooLargeError,
+    OCREngine,
+    decode_png,
+    encode_png,
+)
 from textrecognizer.image_io import DEFAULT_MAX_PIXELS
 
 DEFAULT_MODELS = Path(__file__).resolve().parents[2] / "models"
@@ -164,9 +170,10 @@ def create_app(settings: ApiSettings | None = None, engine: OCREngine | None = N
             data = await image.read()
             # Use a worker thread, so health checks can still respond.
             return await to_thread.run_sync(process_bytes, data, limiter=state.limiter)
+        except ImageTooLargeError as error:
+            raise HTTPException(413, str(error)) from error
         except ImageError as error:
-            status = 413 if "too large" in str(error) else 400
-            raise HTTPException(status, str(error)) from error
+            raise HTTPException(400, str(error)) from error
         finally:
             state.active -= 1
 

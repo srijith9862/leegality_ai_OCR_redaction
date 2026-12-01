@@ -15,6 +15,10 @@ class ImageError(TextRecognizerError):
     """The input image is missing, invalid or too large."""
 
 
+class ImageTooLargeError(ImageError):
+    """The image has more pixels than the limit."""
+
+
 class ModelError(TextRecognizerError):
     """The model files or their settings are missing or do not match."""
 

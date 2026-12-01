@@ -3,7 +3,9 @@
 Only validation data is used. Exits with code 1 if a check fails.
 
 Run from the project root:
-    python -m training.verify_onnx
+    python -m training.verify_onnx --recogniser-checkpoint checkpoints/C.pt
+
+Without a checkpoint, the recogniser is compared with the pretrained model (A).
 """
 
 from __future__ import annotations

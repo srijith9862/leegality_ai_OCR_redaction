@@ -4,8 +4,10 @@ docTR's own export stops before the detector's final pooling and sigmoid. These 
 included here, so the runtime receives the same text probability map as docTR.
 
 Run from the project root:
-    python -m training.export_onnx
-    python -m training.export_onnx --recogniser-checkpoint checkpoints/<file>.pt
+    python -m training.export_onnx --recogniser-checkpoint checkpoints/C.pt
+    python -m training.export_onnx --pretrained-recogniser    # A, not trained further
+
+A recogniser must be chosen, so the included model cannot be replaced by accident.
 """
 
 from __future__ import annotations
@@ -88,7 +90,9 @@ def sha256(path: Path) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--recogniser-checkpoint", type=Path)
+    recogniser_choice = parser.add_mutually_exclusive_group(required=True)
+    recogniser_choice.add_argument("--recogniser-checkpoint", type=Path)
+    recogniser_choice.add_argument("--pretrained-recogniser", action="store_true")
     args = parser.parse_args()
     MODELS.mkdir(exist_ok=True)
 

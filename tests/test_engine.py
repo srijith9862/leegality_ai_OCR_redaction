@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -19,6 +20,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from textrecognizer import (  # noqa: E402
     EngineSettings,
     ImageError,
+    ImageTooLargeError,
     OCREngine,
     RedactionSettings,
     decode_png,
@@ -104,8 +106,16 @@ class ImageTests(unittest.TestCase):
         for side in (10_000, 60_000):
             header = struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)
             data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IEND", b"")
-            with self.subTest(side=side), self.assertRaisesRegex(ImageError, "too large"):
+            with self.subTest(side=side), self.assertRaises(ImageTooLargeError):
                 decode_png(data)
+
+    def test_metadata_and_extra_data_are_not_kept(self):
+        # Hidden text in the original file must not end up in the redacted copy.
+        info = PngInfo()
+        info.add_text("Comment", "SECRET")
+        source = png(Image.new("RGB", (4, 4)), pnginfo=info) + b"SECRET"
+        self.assertIn(b"SECRET", source)
+        self.assertNotIn(b"SECRET", encode_png(decode_png(source)))
 
     def test_encoding_keeps_every_pixel(self):
         image = np.random.default_rng(1).integers(0, 255, (9, 7, 3), dtype=np.uint8)
@@ -347,6 +357,15 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len(detector.images), 14)
         with self.assertRaises(ValueError):
             RedactionSettings(views=("unknown",))
+
+    def test_reversed_and_read_only_arrays_work(self):
+        # img[:, :, ::-1] is a common way to convert OpenCV's BGR images to RGB.
+        read_only = self.image.copy()
+        read_only.setflags(write=False)
+        for image in (self.image[:, :, ::-1], self.image[::-1], read_only):
+            detector = FakeDetector(Detection(self.box, self.box), NOTHING)
+            result = self.engine(detector, "x").process(image)
+            self.assertEqual(result.redacted_image.min(), 255)
 
     def test_invalid_arrays_are_rejected(self):
         engine = self.engine(FakeDetector(NOTHING))

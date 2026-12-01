@@ -23,7 +23,7 @@
     "val/0097"
   ],
   "options": {
-    "day2": {
+    "first_version": {
       "expand_ratio": 0.2,
       "views": [],
       "recheck_with_views": false,

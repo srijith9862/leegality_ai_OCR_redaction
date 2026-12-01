@@ -89,7 +89,8 @@ pages were not inspected, and the detections were not classified as right or wro
 
 - All non-space characters are in docTR's French character set.
 - Some labels contain spaces: 92 in train, 50 in validation and 36 in test. The same
-  rule for these must be used for every model. Fix it on Day 3, before scoring A.
+  rule is used for every model: spaces are removed from labels and predictions before
+  scoring, because the recogniser cannot produce them.
 - Three test boxes extend outside their image. Clip them before scoring or cropping.
 - The median longest side is 1,296 pixels and the maximum is 4,224. Check small text
   on large pages because the detector resizes each page to fit 1024 x 1024.

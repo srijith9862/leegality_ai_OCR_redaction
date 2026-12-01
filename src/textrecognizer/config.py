@@ -106,6 +106,10 @@ def load_model_config(directory: Path) -> tuple[DetectorConfig, RecogniserConfig
         )
     except FileNotFoundError as error:
         raise ModelError(f"model file not found: {error.filename}") from error
+    except OSError as error:
+        raise ModelError(
+            f"could not read model file {error.filename}: {error.strerror or error}"
+        ) from error
     except (KeyError, TypeError, ValueError) as error:
         raise ModelError(f"invalid model settings in {path.name}: {error}") from error
     if recogniser.blank_index != len(recogniser.vocab):

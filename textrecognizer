@@ -13,4 +13,5 @@ else
     python=python
 fi
 
-PYTHONPATH="$root/src${PYTHONPATH:+:$PYTHONPATH}" exec "$python" -m textrecognizer_cli "$@"
+# -P stops Python from importing .py files from the current folder.
+PYTHONPATH="$root/src${PYTHONPATH:+:$PYTHONPATH}" exec "$python" -P -m textrecognizer_cli "$@"

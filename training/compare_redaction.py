@@ -27,7 +27,7 @@ SEED = 20261204
 OUTPUT = Path("outputs/redaction_review")
 VIEWS = ("rotated", "padded")
 OPTIONS = {
-    "day2": RedactionSettings(expand_ratio=0.2, views=()),
+    "first_version": RedactionSettings(expand_ratio=0.2, views=()),
     "larger": RedactionSettings(expand_ratio=0.3, views=()),
     "views": RedactionSettings(expand_ratio=0.3, views=VIEWS),
     "views_and_recheck": RedactionSettings(

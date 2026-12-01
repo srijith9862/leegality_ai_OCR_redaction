@@ -166,7 +166,8 @@ Linux or macOS**.
 ./textrecognizer samples/invoice.png
 ```
 
-On Windows, include `.cmd` because the Unix launcher has the same base name.
+On Windows, include `.cmd` because the Unix launcher has the same base name. In Command
+Prompt, put quotes around filenames that contain special characters such as `&`.
 
 This creates two files beside the image, replacing any existing files with these names:
 
@@ -296,9 +297,10 @@ python -m training.evaluate --split test --final-test --model B=checkpoints/B.pt
 python -m training.evaluate_pipeline --split test --final-test
 ```
 
-`training.compare_engine` compares the engine with docTR. The included docTR comparison
-was made with A, before C was chosen. Run that command before exporting C to reproduce
-it. The selected checkpoint, `checkpoints/C.pt`, is included. B's checkpoint is not, so
+`training.compare_engine` compares the engine with docTR. The included results use A,
+before C was chosen. To reproduce them, export A with
+`python -m training.export_onnx --pretrained-recogniser`, then run
+`python -m training.compare_engine --pages 100`. Then repeat step 3 to use C again. The selected checkpoint, `checkpoints/C.pt`, is included. B's checkpoint is not, so
 train B again before running commands that use it.
 
 Training on the test laptop took 11 minutes for B and 23 minutes for C, including
@@ -330,6 +332,8 @@ validation. B stopped early. The settings, training history and selected updates
 - **Random lines were added to some CORD training crops**, but their effect was not
   tested separately. They should not be credited for C's improvement.
 - **Tesseract was not compared.** Its installation did not finish.
+- The detector sometimes joins nearby words. For example, it joined "Total" and
+  "1,250.50" in a white-on-black test image, although all the text was read and removed.
 - Reading order can be wrong on tilted or multi-column pages. Inpainting can also damage
   nearby lines, logos and backgrounds.
 

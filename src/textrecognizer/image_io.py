@@ -8,7 +8,7 @@ import warnings
 import numpy as np
 from PIL import Image
 
-from .types import ImageError
+from .types import ImageError, ImageTooLargeError
 
 DEFAULT_MAX_PIXELS = 40_000_000
 
@@ -25,7 +25,7 @@ def decode_png(data: bytes, max_pixels: int = DEFAULT_MAX_PIXELS) -> np.ndarray:
             with Image.open(io.BytesIO(data), formats=["PNG"]) as image:
                 width, height = image.size
                 if width * height > max_pixels:
-                    raise ImageError(
+                    raise ImageTooLargeError(
                         f"image is too large: {width} x {height} pixels "
                         f"(limit: {max_pixels:,} pixels)"
                     )
@@ -34,7 +34,7 @@ def decode_png(data: bytes, max_pixels: int = DEFAULT_MAX_PIXELS) -> np.ndarray:
     except ImageError:
         raise
     except Image.DecompressionBombError as error:
-        raise ImageError("image is too large") from error
+        raise ImageTooLargeError("image is too large") from error
     except Exception as error:  # Pillow raises several error types for damaged files
         raise ImageError("not a valid PNG image") from error
 

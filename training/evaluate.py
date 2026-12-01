@@ -1,7 +1,7 @@
 """Score recognisers on word crops, using the engine's own image processing.
 
 The engine code handles resizing, wide crops and decoding, so the scores match what
-users get. The test sets need an explicit flag, and are only for the final Day 5 run.
+users get. The test sets need an explicit flag, and are only for the final run.
 
 Run from the project root:
     python -m training.evaluate                              # A, on validation data

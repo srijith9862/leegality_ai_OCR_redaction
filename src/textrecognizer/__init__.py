@@ -10,11 +10,19 @@ Example:
 from .config import EngineSettings, RedactionSettings
 from .engine import OCREngine
 from .image_io import decode_png, encode_png
-from .types import ImageError, ModelError, OCRResult, TextRecognizerError, WordResult
+from .types import (
+    ImageError,
+    ImageTooLargeError,
+    ModelError,
+    OCRResult,
+    TextRecognizerError,
+    WordResult,
+)
 
 __all__ = [
     "EngineSettings",
     "ImageError",
+    "ImageTooLargeError",
     "ModelError",
     "OCREngine",
     "OCRResult",

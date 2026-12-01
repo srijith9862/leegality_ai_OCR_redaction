@@ -11,7 +11,7 @@ from .types import ModelError
 
 
 def default_threads() -> int:
-    """Use up to 4 threads. This is a starting point, to be tuned on Day 5."""
+    """Use up to 4 threads, the fastest of the 1, 2 and 4-thread settings tested."""
     return min(4, os.cpu_count() or 1)
 
 
