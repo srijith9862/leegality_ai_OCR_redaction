@@ -39,6 +39,84 @@
         "amount_count": 600,
         "amount_exact_match": 94.33
       }
+    },
+    "B": {
+      "checkpoint": "B.pt",
+      "iiit5k": {
+        "count": 200,
+        "exact_match": 84.0,
+        "exact_match_95ci": [
+          75.35,
+          91.07
+        ],
+        "exact_match_ignore_case": 86.0,
+        "exact_match_ignore_case_and_punctuation": 94.0,
+        "character_error_rate": 4.93,
+        "mean_edit_distance": 0.245,
+        "mean_normalised_edit_distance": 0.0496,
+        "character_precision": 96.33,
+        "character_recall": 97.59,
+        "character_f1": 96.95,
+        "amount_count": 0,
+        "amount_exact_match": null
+      },
+      "cord": {
+        "count": 2186,
+        "exact_match": 91.86,
+        "exact_match_95ci": [
+          90.06,
+          93.54
+        ],
+        "exact_match_ignore_case": 92.31,
+        "exact_match_ignore_case_and_punctuation": 96.89,
+        "character_error_rate": 2.05,
+        "mean_edit_distance": 0.0965,
+        "mean_normalised_edit_distance": 0.0224,
+        "character_precision": 98.97,
+        "character_recall": 97.96,
+        "character_f1": 98.46,
+        "amount_count": 600,
+        "amount_exact_match": 89.33
+      }
+    },
+    "C": {
+      "checkpoint": "C.pt",
+      "iiit5k": {
+        "count": 200,
+        "exact_match": 80.5,
+        "exact_match_95ci": [
+          72.12,
+          88.21
+        ],
+        "exact_match_ignore_case": 82.5,
+        "exact_match_ignore_case_and_punctuation": 95.0,
+        "character_error_rate": 5.73,
+        "mean_edit_distance": 0.285,
+        "mean_normalised_edit_distance": 0.0546,
+        "character_precision": 95.02,
+        "character_recall": 97.89,
+        "character_f1": 96.43,
+        "amount_count": 0,
+        "amount_exact_match": null
+      },
+      "cord": {
+        "count": 2186,
+        "exact_match": 97.39,
+        "exact_match_95ci": [
+          96.52,
+          98.23
+        ],
+        "exact_match_ignore_case": 97.53,
+        "exact_match_ignore_case_and_punctuation": 98.76,
+        "character_error_rate": 0.64,
+        "mean_edit_distance": 0.0302,
+        "mean_normalised_edit_distance": 0.0062,
+        "character_precision": 99.46,
+        "character_recall": 99.4,
+        "character_f1": 99.43,
+        "amount_count": 600,
+        "amount_exact_match": 96.67
+      }
     }
   }
 }

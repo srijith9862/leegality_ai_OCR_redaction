@@ -1,0 +1,197 @@
+{
+  "split": "val",
+  "models": {
+    "A": {
+      "iiit5k": {
+        "crops": 200,
+        "errors": 41,
+        "error_types": {
+          "punctuation only (case may differ)": 27,
+          "one other character": 6,
+          "two or more characters": 4,
+          "letter case only": 4
+        },
+        "labels_with_punctuation": 0,
+        "of_those_lost_all_punctuation": 0,
+        "of_those_lost_all_punctuation_percent": null,
+        "amounts": 0,
+        "wrong_amounts": 0,
+        "wrong_amounts_with_all_digits_correct": 0,
+        "wrong_amounts_that_only_lost_every_separator": 0,
+        "most_common_edits": {
+          "(added) .": 15,
+          "(added) $": 8,
+          "(added) ,": 3,
+          "(added) '": 2,
+          "(added) \"": 2,
+          "(added) F": 1,
+          "(added) ?": 1,
+          "L -> E": 1,
+          "(added) T": 1,
+          "S -> G": 1,
+          "T -> (missing)": 1,
+          "(added) )": 1
+        }
+      },
+      "cord": {
+        "crops": 2186,
+        "errors": 88,
+        "error_types": {
+          "one other character": 40,
+          "punctuation only (case may differ)": 34,
+          "letter case only": 7,
+          "two or more characters": 7
+        },
+        "labels_with_punctuation": 795,
+        "of_those_lost_all_punctuation": 14,
+        "of_those_lost_all_punctuation_percent": 1.76,
+        "amounts": 600,
+        "wrong_amounts": 34,
+        "wrong_amounts_with_all_digits_correct": 28,
+        "wrong_amounts_that_only_lost_every_separator": 1,
+        "most_common_edits": {
+          ", -> .": 20,
+          "x -> X": 5,
+          "1 -> I": 4,
+          ". -> ,": 4,
+          ", -> 1": 3,
+          "O -> 0": 3,
+          "/ -> A": 3,
+          "% -> 7": 3,
+          ". -> (missing)": 2,
+          "m -> n": 2,
+          "(added) .": 2,
+          "B -> R": 2
+        }
+      }
+    },
+    "B": {
+      "iiit5k": {
+        "crops": 200,
+        "errors": 32,
+        "error_types": {
+          "punctuation only (case may differ)": 16,
+          "one other character": 7,
+          "two or more characters": 5,
+          "letter case only": 4
+        },
+        "labels_with_punctuation": 0,
+        "of_those_lost_all_punctuation": 0,
+        "of_those_lost_all_punctuation_percent": null,
+        "amounts": 0,
+        "wrong_amounts": 0,
+        "wrong_amounts_with_all_digits_correct": 0,
+        "wrong_amounts_that_only_lost_every_separator": 0,
+        "most_common_edits": {
+          "(added) .": 9,
+          "(added) $": 8,
+          "I -> (missing)": 3,
+          "T -> (missing)": 2,
+          "t -> (missing)": 2,
+          "(added) ?": 1,
+          "L -> E": 1,
+          "R -> (missing)": 1,
+          "S -> G": 1,
+          "r -> h": 1,
+          "i -> (missing)": 1,
+          "L -> (missing)": 1
+        }
+      },
+      "cord": {
+        "crops": 2186,
+        "errors": 178,
+        "error_types": {
+          "punctuation only (case may differ)": 100,
+          "one other character": 49,
+          "two or more characters": 19,
+          "letter case only": 10
+        },
+        "labels_with_punctuation": 795,
+        "of_those_lost_all_punctuation": 84,
+        "of_those_lost_all_punctuation_percent": 10.57,
+        "amounts": 600,
+        "wrong_amounts": 64,
+        "wrong_amounts_with_all_digits_correct": 57,
+        "wrong_amounts_that_only_lost_every_separator": 26,
+        "most_common_edits": {
+          ", -> .": 28,
+          ". -> (missing)": 27,
+          ", -> (missing)": 23,
+          ": -> (missing)": 12,
+          "1 -> I": 7,
+          "x -> X": 7,
+          "- -> (missing)": 6,
+          "/ -> (missing)": 4,
+          "0 -> (missing)": 3,
+          "Q -> O": 3,
+          "( -> (missing)": 3,
+          ") -> (missing)": 3
+        }
+      }
+    },
+    "C": {
+      "iiit5k": {
+        "crops": 200,
+        "errors": 39,
+        "error_types": {
+          "punctuation only (case may differ)": 25,
+          "two or more characters": 6,
+          "one other character": 4,
+          "letter case only": 4
+        },
+        "labels_with_punctuation": 0,
+        "of_those_lost_all_punctuation": 0,
+        "of_those_lost_all_punctuation_percent": null,
+        "amounts": 0,
+        "wrong_amounts": 0,
+        "wrong_amounts_with_all_digits_correct": 0,
+        "wrong_amounts_that_only_lost_every_separator": 0,
+        "most_common_edits": {
+          "(added) .": 14,
+          "(added) $": 8,
+          "(added) ,": 3,
+          "H -> N": 2,
+          "i -> (missing)": 2,
+          "(added) '": 2,
+          "(added) ?": 1,
+          "L -> E": 1,
+          "(added) G": 1,
+          "C -> T": 1,
+          "S -> G": 1,
+          "T -> (missing)": 1
+        }
+      },
+      "cord": {
+        "crops": 2186,
+        "errors": 57,
+        "error_types": {
+          "punctuation only (case may differ)": 27,
+          "one other character": 21,
+          "two or more characters": 6,
+          "letter case only": 3
+        },
+        "labels_with_punctuation": 795,
+        "of_those_lost_all_punctuation": 10,
+        "of_those_lost_all_punctuation_percent": 1.26,
+        "amounts": 600,
+        "wrong_amounts": 20,
+        "wrong_amounts_with_all_digits_correct": 16,
+        "wrong_amounts_that_only_lost_every_separator": 2,
+        "most_common_edits": {
+          ", -> .": 11,
+          ". -> (missing)": 5,
+          "O -> 0": 4,
+          ". -> ,": 3,
+          "/ -> A": 3,
+          ": -> (missing)": 1,
+          "1 -> I": 1,
+          "M -> A": 1,
+          "(added) 7": 1,
+          ", -> 1": 1,
+          "6 -> 8": 1,
+          "(added) r": 1
+        }
+      }
+    }
+  }
+}

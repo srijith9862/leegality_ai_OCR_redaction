@@ -63,15 +63,15 @@
     "non_empty_predictions": 400,
     "batches": {
       "1": {
-        "max_abs_logit_difference": 0.000522613525390625,
+        "max_abs_logit_difference": 0.000682830810546875,
         "different_text": 0
       },
       "7": {
-        "max_abs_logit_difference": 0.000522613525390625,
+        "max_abs_logit_difference": 0.000682830810546875,
         "different_text": 0
       },
       "64": {
-        "max_abs_logit_difference": 0.000522613525390625,
+        "max_abs_logit_difference": 0.000682830810546875,
         "different_text": 0
       }
     },

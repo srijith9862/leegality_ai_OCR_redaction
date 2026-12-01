@@ -26,9 +26,9 @@
   },
   "recogniser": {
     "architecture": "crnn_mobilenet_v3_large",
-    "weights": "docTR pretrained",
+    "weights": "C.pt",
     "file": "recogniser.onnx",
-    "sha256": "b6020cddf0607a9076b154377c5e0ea9bd32f15b1e4e725b987bc6eae37cfbe1",
+    "sha256": "2485a0d95610e2724d2b352b9bab6ab812fa056d43d41a30609ab99d694f17bc",
     "input_size": [
       32,
       128
