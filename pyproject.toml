@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "textrecognizer"
+version = "0.1.0"
+description = "CPU-only OCR and text redaction engine, with a separate command-line interface"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "onnxruntime",
+    "opencv-python",
+    "pillow",
+    "pyclipper",
+]
+
+[project.scripts]
+textrecognizer = "textrecognizer_cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

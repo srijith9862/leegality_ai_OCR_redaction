@@ -1,0 +1,16 @@
+#!/bin/sh
+# Launcher for Linux, macOS and Git Bash on Windows: ./textrecognizer image.png
+# Uses the project's .venv if there is one; otherwise, uses python3 or python.
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+
+if [ -x "$root/.venv/bin/python" ]; then
+    python="$root/.venv/bin/python"
+elif [ -x "$root/.venv/Scripts/python.exe" ]; then
+    python="$root/.venv/Scripts/python.exe"
+elif command -v python3 >/dev/null 2>&1; then
+    python=python3
+else
+    python=python
+fi
+
+PYTHONPATH="$root/src${PYTHONPATH:+:$PYTHONPATH}" exec "$python" -m textrecognizer_cli "$@"

@@ -1,0 +1,117 @@
+"""Model settings from ``config.json``, and engine settings chosen by the caller."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from .preprocessing import Step
+from .types import ModelError
+
+
+@dataclass(frozen=True)
+class DetectorConfig:
+    path: Path
+    input_size: tuple[int, int]
+    mean: np.ndarray
+    std: np.ndarray
+    binary_threshold: float
+    box_threshold: float
+    unclip_ratio: float
+
+
+@dataclass(frozen=True)
+class RecogniserConfig:
+    path: Path
+    input_size: tuple[int, int]
+    mean: np.ndarray
+    std: np.ndarray
+    vocab: str
+    blank_index: int
+
+
+@dataclass(frozen=True)
+class RedactionSettings:
+    """Starting values, to be tuned on validation pages on Day 4.
+
+    On CORD validation, lowering the detection threshold made almost no difference,
+    while many boxes were too tight. ``expand_ratio`` is therefore the main setting.
+    """
+
+    threshold: float = 0.05
+    expand_ratio: float = 0.20  # of the box height, added to every side
+    min_expand: int = 2  # pixels
+    inpaint_radius: int = 3
+    extra_passes: int = 2
+
+    def __post_init__(self) -> None:
+        if not 0 < self.threshold < 1:
+            raise ValueError("threshold must be between 0 and 1")
+        if self.expand_ratio < 0 or self.min_expand < 0 or self.extra_passes < 0:
+            raise ValueError("expansion and extra passes cannot be negative")
+        if self.inpaint_radius < 1:
+            raise ValueError("inpaint radius must be at least 1")
+
+
+@dataclass(frozen=True)
+class EngineSettings:
+    preprocessing: tuple[Step, ...] = ()  # optional steps are off by default
+    redaction: RedactionSettings = field(default_factory=RedactionSettings)
+    threads: int | None = None  # None uses up to 4 threads
+    recognition_batch_size: int = 64
+
+    def __post_init__(self) -> None:
+        if self.recognition_batch_size < 1:
+            raise ValueError("recognition batch size must be at least 1")
+        if self.threads is not None and self.threads < 1:
+            raise ValueError("threads must be at least 1")
+
+
+def load_model_config(directory: Path) -> tuple[DetectorConfig, RecogniserConfig]:
+    """Read the settings and check that each model file matches its checksum."""
+    path = directory / "config.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        det, rec = raw["detector"], raw["recogniser"]
+        detector = DetectorConfig(
+            path=_checked_file(directory, det),
+            input_size=_size(det),
+            mean=np.asarray(det["mean"], dtype=np.float32),
+            std=np.asarray(det["std"], dtype=np.float32),
+            binary_threshold=float(det["binary_threshold"]),
+            box_threshold=float(det["box_threshold"]),
+            unclip_ratio=float(det["unclip_ratio"]),
+        )
+        recogniser = RecogniserConfig(
+            path=_checked_file(directory, rec),
+            input_size=_size(rec),
+            mean=np.asarray(rec["mean"], dtype=np.float32),
+            std=np.asarray(rec["std"], dtype=np.float32),
+            vocab=rec["vocab"],
+            blank_index=int(rec["ctc_blank_index"]),
+        )
+    except FileNotFoundError as error:
+        raise ModelError(f"model file not found: {error.filename}") from error
+    except (KeyError, TypeError, ValueError) as error:
+        raise ModelError(f"invalid model settings in {path.name}: {error}") from error
+    if recogniser.blank_index != len(recogniser.vocab):
+        raise ModelError("the CTC blank index must come directly after the character set")
+    return detector, recogniser
+
+
+def _size(section: dict) -> tuple[int, int]:
+    height, width = section["input_size"]
+    return int(height), int(width)
+
+
+def _checked_file(directory: Path, section: dict) -> Path:
+    path = directory / section["file"]
+    with path.open("rb") as handle:
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    if digest != section["sha256"]:
+        raise ModelError(f"{path.name} does not match its checksum in config.json")
+    return path

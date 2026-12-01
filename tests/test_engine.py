@@ -1,0 +1,301 @@
+"""Fast engine tests. They use simple stand-ins, so no model files are needed."""
+
+from __future__ import annotations
+
+import io
+import struct
+import subprocess
+import sys
+import unittest
+import zlib
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from textrecognizer import (  # noqa: E402
+    EngineSettings,
+    ImageError,
+    OCREngine,
+    RedactionSettings,
+    decode_png,
+    encode_png,
+)
+from textrecognizer.detection import find_boxes, remove_padding, to_pixel_boxes  # noqa: E402
+from textrecognizer.engine import reading_order  # noqa: E402
+from textrecognizer.preprocessing import grayscale, scale, sharpen  # noqa: E402
+from textrecognizer.recognition import decode_ctc, join_text, split_wide_crop  # noqa: E402
+from textrecognizer.redaction import build_mask  # noqa: E402
+from textrecognizer.types import Detection  # noqa: E402
+
+EMPTY = np.zeros((0, 4))
+
+
+def png(image: Image.Image, **options) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", **options)
+    return buffer.getvalue()
+
+
+class FakeDetector:
+    """Return the given results in order, then repeat the last one."""
+
+    def __init__(self, *results: Detection) -> None:
+        self.results = list(results)
+        self.images: list[np.ndarray] = []
+
+    def detect(self, image: np.ndarray) -> Detection:
+        self.images.append(image.copy())
+        return self.results.pop(0) if len(self.results) > 1 else self.results[0]
+
+
+class FakeRecogniser:
+    def __init__(self, *texts: str) -> None:
+        self.texts = texts
+
+    def read(self, crops):
+        assert len(crops) == len(self.texts)
+        return [(text, 0.9) for text in self.texts]
+
+
+NOTHING = Detection(EMPTY, EMPTY)
+
+
+class ImageTests(unittest.TestCase):
+    def test_transparent_pixels_become_white(self):
+        data = png(Image.new("RGBA", (4, 3), (0, 0, 0, 0)))
+        self.assertTrue((decode_png(data) == 255).all())
+
+    def test_palette_transparency_becomes_white(self):
+        image = Image.new("P", (2, 2), 0)
+        image.putpalette([0, 0, 0] + [10, 20, 30] * 255)
+        self.assertTrue((decode_png(png(image, transparency=0)) == 255).all())
+
+    def test_grayscale_becomes_rgb(self):
+        image = decode_png(png(Image.new("L", (5, 4), 77)))
+        self.assertEqual(image.shape, (4, 5, 3))
+        self.assertTrue((image == 77).all())
+
+    def test_16_bit_grayscale_is_scaled_not_clipped(self):
+        values = np.array([[0, 32_896, 65_535]], dtype=np.uint16)
+        image = decode_png(png(Image.fromarray(values)))
+        self.assertEqual(image[0, :, 0].tolist(), [0, 128, 255])
+
+    def test_invalid_truncated_and_non_png_files_are_rejected(self):
+        valid = png(Image.fromarray(np.random.default_rng(0).integers(0, 255, (64, 64, 3), np.uint8)))
+        jpeg = io.BytesIO()
+        Image.new("RGB", (4, 4)).save(jpeg, format="JPEG")
+        for data in (b"", b"not a png", valid[: len(valid) // 2], jpeg.getvalue()):
+            with self.subTest(size=len(data)), self.assertRaises(ImageError):
+                decode_png(data)
+
+    def test_size_limit_uses_the_header(self):
+        # The header claims a huge image, but there is no pixel data to decode.
+        def chunk(kind: bytes, body: bytes) -> bytes:
+            return (
+                struct.pack(">I", len(body)) + kind + body
+                + struct.pack(">I", zlib.crc32(kind + body))
+            )
+
+        for side in (10_000, 60_000):
+            header = struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)
+            data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IEND", b"")
+            with self.subTest(side=side), self.assertRaisesRegex(ImageError, "too large"):
+                decode_png(data)
+
+    def test_encoding_keeps_every_pixel(self):
+        image = np.random.default_rng(1).integers(0, 255, (9, 7, 3), dtype=np.uint8)
+        np.testing.assert_array_equal(decode_png(encode_png(image)), image)
+
+
+class BoxTests(unittest.TestCase):
+    def test_pixel_boxes_use_the_written_order_and_round_outward(self):
+        # Input: left, top, right, bottom. Output: top, left, bottom, right.
+        boxes = np.array([[0.101, 0.205, 0.499, 0.601]])
+        self.assertEqual(to_pixel_boxes(boxes, 100, 200).tolist(), [[20, 20, 61, 100]])
+
+    def test_pixel_boxes_are_clipped_and_never_empty(self):
+        boxes = np.array([[-0.5, -0.5, 1.5, 1.5], [1.0, 1.0, 1.0, 1.0]])
+        result = to_pixel_boxes(boxes, 10, 20)
+        self.assertEqual(result[0].tolist(), [0, 0, 10, 20])
+        top, left, bottom, right = result[1]
+        self.assertTrue(0 <= top < bottom <= 10 and 0 <= left < right <= 20)
+
+    def test_exact_pixel_edges_do_not_gain_a_pixel(self):
+        boxes = np.array([[0.1, 0.1, 0.3, 0.7]])  # 0.1 * 30 is slightly above 3
+        self.assertEqual(to_pixel_boxes(boxes, 10, 30).tolist(), [[1, 3, 7, 9]])
+
+    def test_detected_area_becomes_a_larger_box(self):
+        probability = np.zeros((100, 200), dtype=np.float32)
+        probability[40:60, 50:150] = 0.9
+        boxes = find_boxes(probability, 0.1, 0.1, 1.0)
+        self.assertEqual(len(boxes), 1)
+        left, top, right, bottom = boxes[0] * [200, 100, 200, 100]
+        self.assertTrue(left < 50 and top < 40 and right > 150 and bottom > 60)
+
+    def test_no_detections_gives_an_empty_array(self):
+        self.assertEqual(find_boxes(np.zeros((32, 32)), 0.1, 0.1, 1.0).shape, (0, 4))
+        self.assertEqual(to_pixel_boxes(EMPTY, 10, 10).shape, (0, 4))
+
+    def test_padding_is_removed_for_tall_and_wide_images(self):
+        # Each box exactly covers the image area inside its padded square.
+        tall = remove_padding(np.array([[0.25, 0, 0.75, 1]]), 200, 100)
+        wide = remove_padding(np.array([[0, 0.25, 1, 0.75]]), 100, 200)
+        np.testing.assert_allclose(tall, [[0, 0, 1, 1]])
+        np.testing.assert_allclose(wide, [[0, 0, 1, 1]])
+
+    def test_reading_order_is_by_line_then_left_to_right(self):
+        boxes = np.array([[50, 10, 70, 40], [12, 60, 32, 90], [10, 10, 30, 40]])
+        self.assertEqual(reading_order(boxes), [2, 1, 0])
+
+
+class RecognitionTests(unittest.TestCase):
+    def test_ctc_merges_repeats_and_removes_blanks(self):
+        # Classes: a = 0, b = 1, blank = 2. "aa_ab" becomes "aab".
+        path = [0, 0, 2, 0, 1]
+        logits = np.full((1, len(path), 3), -5.0, dtype=np.float32)
+        logits[0, np.arange(len(path)), path] = 5.0
+        text, confidence = decode_ctc(logits, "ab", blank=2)[0]
+        self.assertEqual(text, "aab")
+        self.assertTrue(0.9 < confidence <= 1)
+
+    def test_all_blanks_gives_empty_text(self):
+        logits = np.zeros((1, 4, 3), dtype=np.float32)
+        logits[..., 2] = 5
+        self.assertEqual(decode_ctc(logits, "ab", blank=2), [("", 0.0)])
+
+    def test_wide_crop_parts_cover_the_whole_crop(self):
+        crop = np.tile(np.arange(1005)[None, :, None], (10, 1, 3))
+        parts, last_overlap = split_wide_crop(crop)
+        self.assertGreater(len(parts), 1)
+        covered = set(np.concatenate([part[0, :, 0] for part in parts]).tolist())
+        self.assertEqual(covered, set(range(1005)))
+        self.assertTrue(0 < last_overlap < 1)
+
+    def test_normal_crop_is_not_split(self):
+        self.assertEqual(len(split_wide_crop(np.zeros((10, 80, 3)))[0]), 1)
+
+    def test_overlapping_text_is_joined(self):
+        # "X" stands for a character cut in half at the edge of a part.
+        self.assertEqual(join_text("abcdX", "Xdefgh", 0.5), "abcdefgh")
+        self.assertEqual(join_text("1234567X", "X4567890", 0.6), "1234567890")
+        self.assertEqual(join_text("abc", "", 0.5), "abc")
+
+
+class RedactionTests(unittest.TestCase):
+    def test_mask_covers_the_box_and_its_margin(self):
+        mask = build_mask(
+            np.array([[0.2, 0.4, 0.8, 0.6]]), 100, 100, expand_ratio=0.2, min_expand=2
+        )
+        ys, xs = np.nonzero(mask)
+        # The box is 20 pixels high, so the margin is 4 pixels on every side.
+        self.assertEqual((ys.min(), xs.min(), ys.max() + 1, xs.max() + 1), (36, 16, 64, 84))
+
+    def test_mask_stays_inside_the_image(self):
+        mask = build_mask(
+            np.array([[0.0, 0.0, 1.0, 1.0]]), 10, 12, expand_ratio=1, min_expand=5
+        )
+        self.assertEqual(mask.shape, (10, 12))
+        self.assertTrue(mask.all())
+
+
+class EngineTests(unittest.TestCase):
+    def setUp(self):
+        self.image = np.full((100, 200, 3), 255, dtype=np.uint8)
+        self.image[40:60, 50:150] = 0
+        self.box = np.array([[0.25, 0.4, 0.75, 0.6]])
+
+    def engine(self, detector, *texts, **settings) -> OCREngine:
+        return OCREngine(detector, FakeRecogniser(*texts), EngineSettings(**settings))
+
+    def test_result_fields_box_order_and_original_image(self):
+        before = self.image.copy()
+        detector = FakeDetector(Detection(self.box, self.box), NOTHING)
+        result = self.engine(detector, "Total").process(self.image)
+        self.assertEqual(
+            result.words_as_dicts(), [{"word": "Total", "bounding_box": [40, 50, 60, 150]}]
+        )
+        self.assertTrue(all(type(v) is int for v in result.words[0].bounding_box))
+        np.testing.assert_array_equal(self.image, before)
+        self.assertEqual(result.redacted_image.shape, self.image.shape)
+        self.assertEqual(result.redacted_image.min(), 255)  # no black pixels remain
+        self.assertEqual(result.warnings, [])
+
+    def test_unreadable_text_is_still_redacted(self):
+        detector = FakeDetector(Detection(self.box, self.box), NOTHING)
+        result = self.engine(detector, "").process(self.image)
+        self.assertEqual(result.words, [])
+        self.assertEqual(result.redacted_image.min(), 255)
+
+    def test_image_without_text_is_unchanged_and_still_checked(self):
+        detector = FakeDetector(NOTHING)
+        result = self.engine(detector).process(self.image)
+        self.assertEqual(result.words_as_dicts(), [])
+        np.testing.assert_array_equal(result.redacted_image, self.image)
+        self.assertEqual(len(detector.images), 2)
+
+    def test_text_found_by_a_later_check_is_removed(self):
+        detector = FakeDetector(NOTHING, Detection(self.box, self.box), NOTHING)
+        result = self.engine(detector).process(self.image)
+        self.assertEqual(result.redacted_image.min(), 255)
+        self.assertEqual(result.warnings, [])
+
+    def test_remaining_text_stops_at_the_limit_and_gives_one_warning(self):
+        found = Detection(self.box, np.concatenate([self.box, self.box]))
+        detector = FakeDetector(found)
+        result = self.engine(
+            detector, "x", redaction=RedactionSettings(extra_passes=2)
+        ).process(self.image)
+        # One initial detection, then one check after each of the three inpaintings.
+        self.assertEqual(len(detector.images), 4)
+        self.assertEqual(len(result.warnings), 1)
+        self.assertIn("1 possible text region", result.warnings[0])  # duplicates count once
+
+    def test_preprocessing_keeps_original_detections_and_coordinates(self):
+        # Text is found only in the original image, not the preprocessed copy.
+        detector = FakeDetector(NOTHING, Detection(self.box, self.box), NOTHING)
+        steps = (grayscale(), scale(0.5), sharpen(0.5))
+        result = self.engine(detector, preprocessing=steps).process(self.image)
+        self.assertEqual(detector.images[0].shape, (50, 100, 3))
+        self.assertEqual(detector.images[1].shape, (100, 200, 3))
+        self.assertEqual(result.redacted_image.shape, self.image.shape)
+        self.assertEqual(result.redacted_image.min(), 255)
+
+        detector = FakeDetector(Detection(self.box, self.box), NOTHING)
+        result = self.engine(detector, "a", preprocessing=(scale(0.5),)).process(self.image)
+        self.assertEqual(result.words[0].bounding_box, (40, 50, 60, 150))
+
+    def test_whole_image_region_does_not_crash(self):
+        everything = np.array([[0.0, 0.0, 1.0, 1.0]])
+        detector = FakeDetector(Detection(everything, everything), NOTHING)
+        result = self.engine(detector, "x").process(self.image)
+        self.assertEqual(result.redacted_image.min(), 255)
+
+    def test_invalid_arrays_are_rejected(self):
+        engine = self.engine(FakeDetector(NOTHING))
+        for image in (np.zeros((4, 4), np.uint8), np.zeros((4, 4, 3)), None):
+            with self.assertRaises(ImageError):
+                engine.process(image)
+
+
+class SeparationTests(unittest.TestCase):
+    def test_engine_does_not_import_interfaces_or_training_packages(self):
+        banned = (
+            "textrecognizer_cli", "textrecognizer_api", "fastapi",
+            "torch", "doctr", "pytesseract", "training",
+        )
+        code = (
+            "import sys; sys.path.insert(0, r'%s'); import textrecognizer; "
+            "print([m for m in %r if m in sys.modules])" % (ROOT / "src", banned)
+        )
+        output = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, check=True
+        )
+        self.assertEqual(output.stdout.strip(), "[]")
+
+
+if __name__ == "__main__":
+    unittest.main()
