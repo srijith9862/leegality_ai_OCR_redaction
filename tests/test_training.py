@@ -129,7 +129,7 @@ class VerifyOnnxTests(unittest.TestCase):
     def test_default_checkpoint_comes_from_the_model_settings(self):
         try:
             from training.verify_onnx import CHECKPOINTS, configured_checkpoint
-        except ImportError as error:
+        except ModuleNotFoundError as error:  # a missing package, not a missing function
             self.skipTest(f"ONNX check packages are not installed: {error}")
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "config.json"
