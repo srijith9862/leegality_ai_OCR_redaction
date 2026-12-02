@@ -14,7 +14,7 @@ import pyclipper
 
 from .config import DetectorConfig
 from .preprocessing import to_model_input
-from .runtime import check_model_shapes, create_session
+from .runtime import RuntimeOptions, check_model_shapes, create_session
 from .types import Detection
 
 
@@ -33,12 +33,11 @@ class OnnxTextDetector:
         self,
         config: DetectorConfig,
         redaction_threshold: float,
-        threads: int | None = None,
-        idle_spinning: bool = True,
+        runtime: RuntimeOptions | None = None,
     ) -> None:
         self.config = config
         self.redaction_threshold = redaction_threshold
-        self._session = create_session(config.path, threads, config.sha256, idle_spinning)
+        self._session = create_session(config.path, config.sha256, runtime)
         check_model_shapes(self._session, config.path.name, config.input_size)
 
     def detect(self, image: np.ndarray) -> Detection:

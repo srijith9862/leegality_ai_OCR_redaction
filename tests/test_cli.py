@@ -203,6 +203,24 @@ class CliTests(unittest.TestCase):
         self.assertIn("model file not found", errors)
         self.assertIn(str(self.folder / "x"), errors)
 
+    def test_several_images_load_the_models_once_and_continue_after_a_failure(self):
+        blank = encode_png(np.full((8, 8, 3), 255, np.uint8))
+        for name in ("a.png", "c.png"):
+            (self.folder / name).write_bytes(blank)
+        result = OCRResult([], np.full((8, 8, 3), 255, np.uint8))
+        with mock.patch.object(cli.OCREngine, "from_pretrained") as load:
+            load.return_value.process.return_value = result
+            code, errors = self.run_cli(
+                self.folder / "a.png", self.folder / "missing.png", self.folder / "c.png"
+            )
+        self.assertEqual(code, 2)  # the first failure: an input that could not be read
+        self.assertEqual(load.call_count, 1)
+        self.assertIn("could not read", errors)
+        self.assertEqual(
+            self.files(),
+            ["a.png", "a_redacted.png", "a_text.json", "c.png", "c_redacted.png", "c_text.json"],
+        )
+
     def test_image_over_the_pixel_limit_returns_2(self):
         image = self.folder / "big.png"
         Image.new("1", (8000, 6000)).save(image)  # 48 million pixels

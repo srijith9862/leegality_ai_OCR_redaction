@@ -9,15 +9,20 @@ description = "CPU-only OCR and text redaction engine, with a separate CLI and A
 requires-python = ">=3.12"
 # The models are not part of the package. Use an editable install from this folder
 # (pip install --no-deps -e .), or set TEXTRECOGNIZER_MODELS to the models folder.
+#
+# OpenCV is needed, but comes in two packages that cannot be installed together:
+# "headless" for servers and the engine alone, and "gui" (opencv-python), which docTR
+# needs for training. Choose one extra: pip install -e ".[headless]".
 dependencies = [
     "numpy",
     "onnxruntime",
-    "opencv-python-headless",
     "pillow",
     "pyclipper",
 ]
 
 [project.optional-dependencies]
+headless = ["opencv-python-headless"]
+gui = ["opencv-python"]
 api = ["fastapi", "python-multipart", "uvicorn"]
 
 [project.scripts]

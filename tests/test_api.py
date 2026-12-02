@@ -141,6 +141,22 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(first.result(5).status_code, 200)
         self.assertEqual(upload(client, data).status_code, 200)  # the place is free again
 
+    def test_redact_returns_only_the_png(self):
+        client = self.client()
+        response = client.post(
+            "/v1/redact", files={"image": ("page.png", encode_png(BLANK), "image/png")}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "image/png")
+        self.assertEqual(response.headers["x-redaction-warnings"], "1")  # "check this"
+        np.testing.assert_array_equal(decode_png(response.content), BLANK)
+        bad = client.post("/v1/redact", files={"image": ("x.png", b"bad", "image/png")})
+        self.assertEqual(bad.status_code, 400)
+        big = self.client(max_pixels=79).post(
+            "/v1/redact", files={"image": ("page.png", encode_png(BLANK), "image/png")}
+        )
+        self.assertEqual(big.status_code, 413)
+
     def test_responses_are_not_cached(self):
         client = self.client()
         self.assertEqual(upload(client, encode_png(BLANK)).headers["cache-control"], "no-store")
@@ -204,6 +220,27 @@ class RawAsgiTests(unittest.TestCase):
         anyio.run(run)
         start = next(m for m in sent if m["type"] == "http.response.start")
         return start["status"], dict(start["headers"])
+
+    def test_busy_server_refuses_redact_requests_too(self):
+        app = create_app(ApiSettings(max_concurrent=1, max_waiting=0), FakeEngine())
+
+        async def receive():
+            raise AssertionError("the upload should not be read")
+
+        async def run_busy():
+            async with app.router.lifespan_context(app):
+                app.state.active = 1
+                sent = []
+
+                async def send(message):
+                    sent.append(message)
+
+                scope = self.scope() | {"path": "/v1/redact", "raw_path": b"/v1/redact"}
+                await app(scope, receive, send)
+                return sent
+
+        sent = anyio.run(run_busy)
+        self.assertEqual(next(m for m in sent if m["type"] == "http.response.start")["status"], 503)
 
     def test_busy_server_refuses_before_reading_the_upload(self):
         app = create_app(ApiSettings(max_concurrent=1, max_waiting=0), FakeEngine())

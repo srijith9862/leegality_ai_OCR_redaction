@@ -490,9 +490,21 @@ class ModelConfigTests(unittest.TestCase):
         self.assertEqual(detector.input_size, (32, 128))
         self.assertEqual(recogniser.vocab, "ab")
 
-    def test_changed_model_file_is_refused(self):
+    def test_changed_model_file_is_refused_when_loaded(self):
+        from textrecognizer.recognition import OnnxTextRecogniser
+
         (self.folder / "recogniser.onnx").write_bytes(b"changed")
+        _, recogniser = self.load()  # settings are fine; the file is checked on loading
         with self.assertRaisesRegex(ModelError, "recogniser.onnx does not match its checksum"):
+            OnnxTextRecogniser(recogniser)
+
+    def test_missing_model_file_or_checksum_is_refused(self):
+        (self.folder / "detector.onnx").unlink()
+        with self.assertRaisesRegex(ModelError, "model file not found"):
+            self.load()
+        (self.folder / "detector.onnx").write_bytes(b"detector")
+        self.config["recogniser"]["sha256"] = "short"
+        with self.assertRaisesRegex(ModelError, "needs a SHA-256 checksum"):
             self.load()
 
     def test_missing_or_invalid_settings_are_refused(self):
@@ -530,9 +542,10 @@ class ModelConfigTests(unittest.TestCase):
 
     def test_read_error_without_a_filename_names_the_folder(self):
         error = OSError(5, "Input/output error")  # no filename, as from a failing disk
-        with mock.patch("hashlib.file_digest", side_effect=error):
+        (self.folder / "config.json").write_text("{}", encoding="utf-8")
+        with mock.patch("textrecognizer.config.Path.read_text", side_effect=error):
             with self.assertRaises(ModelError) as raised:
-                self.load()
+                load_model_config(self.folder)
         self.assertEqual(
             str(raised.exception),
             f"could not read the models in {self.folder}: Input/output error",

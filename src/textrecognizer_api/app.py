@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Annotated
 
 import anyio
+import cv2
 from anyio import CapacityLimiter, to_thread
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
@@ -27,12 +28,17 @@ from textrecognizer import (
     ImageError,
     ImageTooLargeError,
     OCREngine,
+    RuntimeOptions,
     decode_png,
     encode_png,
 )
+from textrecognizer.runtime import default_threads
 
 DEFAULT_MODELS = Path(__file__).resolve().parents[2] / "models"
 PROCESS_PATH = "/v1/process"
+REDACT_PATH = "/v1/redact"
+# Requests that run the engine, and so are admitted or refused before their upload.
+ENGINE_PATHS = {PROCESS_PATH, REDACT_PATH}
 VERSION = "1.3.0"
 # Multipart requests contain a little extra data around the file itself.
 MULTIPART_ALLOWANCE = 64 * 1024
@@ -117,7 +123,7 @@ class UploadGuardMiddleware:
             return
 
         state = scope["app"].state
-        admitted = scope["method"] == "POST" and scope["path"] == PROCESS_PATH
+        admitted = scope["method"] == "POST" and scope["path"] in ENGINE_PATHS
         if admitted:
             limit = self.settings.max_concurrent + self.settings.max_waiting
             if getattr(state, "active", 0) >= limit:
@@ -170,9 +176,14 @@ def create_app(settings: ApiSettings | None = None, engine: OCREngine | None = N
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # OpenCV (used for redaction) otherwise picks its own thread count. Match the
+        # engine's, so CPU use is predictable. This setting is process-wide.
+        cv2.setNumThreads(default_threads())
         # Threads do not busy-wait between requests, which saves CPU while idle.
         app.state.engine = engine or await to_thread.run_sync(
-            OCREngine.from_pretrained, settings.models, EngineSettings(idle_spinning=False)
+            OCREngine.from_pretrained,
+            settings.models,
+            EngineSettings(runtime=RuntimeOptions(idle_spinning=False)),
         )
         app.state.limiter = CapacityLimiter(settings.max_concurrent)
         app.state.active = 0  # requests being processed or waiting
@@ -201,29 +212,15 @@ def create_app(settings: ApiSettings | None = None, engine: OCREngine | None = N
         )
         return response.model_dump_json().encode("utf-8")
 
-    @app.get("/health", responses={503: {"model": ErrorResponse}})
-    async def health(request: Request) -> HealthResponse:
-        """Report whether the models are loaded."""
-        if getattr(request.app.state, "engine", None) is None:
-            raise HTTPException(503, "the models are not loaded")
-        return HealthResponse(status="ready")
+    def redact_bytes(data: bytes) -> tuple[bytes, int]:
+        result = app.state.engine.process(decode_png(data, settings.max_pixels))
+        return encode_png(result.redacted_image), len(result.warnings)
 
-    @app.post(
-        PROCESS_PATH,
-        response_model=ProcessResponse,
-        responses={
-            400: {"model": ErrorResponse, "description": "Invalid PNG"},
-            408: {"model": ErrorResponse, "description": "The upload stalled or took too long"},
-            413: {"model": ErrorResponse, "description": "File or image dimensions too large"},
-            422: {"description": "No image field, or a malformed upload"},
-            503: {"model": ErrorResponse, "description": "Server busy; try again later"},
-        },
-    )
-    async def process(
-        request: Request,
-        image: Annotated[UploadFile, File(description="PNG image")],
-    ) -> Response:
-        """Return the words, their boxes, any warnings and the redacted image."""
+    async def run_engine(request: Request, image: UploadFile, work):
+        """Read the upload and run ``work`` in a worker thread, one image at a time.
+
+        Returns what ``work`` returns, or None if the client disconnected while waiting.
+        """
         if image.size is not None and image.size > settings.max_upload_bytes:
             raise HTTPException(413, "the upload is too large")
         data = await image.read()
@@ -231,13 +228,60 @@ def create_app(settings: ApiSettings | None = None, engine: OCREngine | None = N
             async with request.app.state.limiter:
                 # Skip the work if the client gave up while waiting.
                 if await request.is_disconnected():
-                    return Response(status_code=499)
+                    return None
                 # A worker thread keeps health checks responsive.
-                body = await to_thread.run_sync(process_bytes, data)
+                return await to_thread.run_sync(work, data)
         except ImageTooLargeError as error:
             raise HTTPException(413, str(error)) from error
         except ImageError as error:
             raise HTTPException(400, str(error)) from error
+
+    errors = {
+        400: {"model": ErrorResponse, "description": "Invalid PNG"},
+        408: {"model": ErrorResponse, "description": "The upload stalled or took too long"},
+        413: {"model": ErrorResponse, "description": "File or image dimensions too large"},
+        422: {"description": "No image field, or a malformed upload"},
+        503: {"model": ErrorResponse, "description": "Server busy; try again later"},
+    }
+
+    @app.get("/health", responses={503: {"model": ErrorResponse}})
+    async def health(request: Request) -> HealthResponse:
+        """Report whether the models are loaded."""
+        if getattr(request.app.state, "engine", None) is None:
+            raise HTTPException(503, "the models are not loaded")
+        return HealthResponse(status="ready")
+
+    @app.post(PROCESS_PATH, response_model=ProcessResponse, responses=errors)
+    async def process(
+        request: Request,
+        image: Annotated[UploadFile, File(description="PNG image")],
+    ) -> Response:
+        """Return the words, their boxes, any warnings and the redacted image."""
+        body = await run_engine(request, image, process_bytes)
+        if body is None:
+            return Response(status_code=499)
         return Response(body, media_type="application/json")
+
+    @app.post(
+        REDACT_PATH,
+        response_class=Response,
+        responses={200: {"content": {"image/png": {}}, "description": "The redacted PNG"}}
+        | errors,
+    )
+    async def redact(
+        request: Request,
+        image: Annotated[UploadFile, File(description="PNG image")],
+    ) -> Response:
+        """Return only the redacted PNG, as raw bytes, without base64 or JSON.
+
+        Warnings are reported in the X-Redaction-Warnings header as a count.
+        """
+        output = await run_engine(request, image, redact_bytes)
+        if output is None:
+            return Response(status_code=499)
+        png, warnings = output
+        return Response(
+            png, media_type="image/png", headers={"X-Redaction-Warnings": str(warnings)}
+        )
 
     return app

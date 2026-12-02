@@ -181,7 +181,13 @@ def build_parser() -> argparse.ArgumentParser:
         prog="textrecognizer",
         description="Read the text in a PNG and save a copy with the text removed.",
     )
-    parser.add_argument("image", type=Path, help="PNG image to process")
+    parser.add_argument(
+        "images",
+        type=Path,
+        nargs="+",
+        metavar="image",
+        help="PNG images to process; the models are loaded once for all of them",
+    )
     parser.add_argument(
         "--models",
         type=Path,
@@ -206,25 +212,42 @@ def allow_any_filename() -> None:
 
 
 def main(arguments: list[str] | None = None) -> int:
+    """Process each image in turn. Returns 0, or the exit code of the first failure.
+
+    A failure with one image does not stop the others, except a model error, which
+    would affect them all.
+    """
     allow_any_filename()
     args = build_parser().parse_args(arguments)
-    try:
-        image = decode_png(args.image.read_bytes())
-    except OSError as error:
-        return _fail(f"could not read {args.image}: {error.strerror or error}", 2)
-    except ImageError as error:
-        return _fail(f"{args.image}: {error}", 2)
+    engine: OCREngine | None = None  # loaded on the first valid image
+    first_failure = 0
+    for path in args.images:
+        try:
+            image = decode_png(path.read_bytes())
+        except OSError as error:
+            code = _fail(f"could not read {path}: {error.strerror or error}", 2)
+        except ImageError as error:
+            code = _fail(f"{path}: {error}", 2)
+        else:
+            try:
+                engine = engine or OCREngine.from_pretrained(args.models)
+            except TextRecognizerError as error:
+                return first_failure or _fail(str(error), 1)
+            code = _process(engine, image, path)
+        first_failure = first_failure or code
+    return first_failure
 
+
+def _process(engine: OCREngine, image, path: Path) -> int:
     try:
-        result = OCREngine.from_pretrained(args.models).process(image)
-        json_path, png_path = save_outputs(result, args.image)
+        result = engine.process(image)
+        json_path, png_path = save_outputs(result, path)
     except TextRecognizerError as error:
         return _fail(str(error), 1)
     except OSError as error:
-        return _fail(f"could not save the results: {_describe(error)}", 1)
-
+        return _fail(f"could not save the results for {path}: {_describe(error)}", 1)
     for warning in result.warnings:
-        print(f"warning: {warning}", file=sys.stderr)
+        print(f"warning: {path}: {warning}", file=sys.stderr)
     print(f"Saved {json_path}")
     print(f"Saved {png_path}")
     return 0

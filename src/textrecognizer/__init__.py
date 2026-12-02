@@ -10,6 +10,7 @@ Example:
 from .config import EngineSettings, RedactionSettings
 from .engine import OCREngine
 from .image_io import decode_png, encode_png
+from .runtime import RuntimeOptions
 from .types import (
     ImageError,
     ImageTooLargeError,
@@ -27,6 +28,7 @@ __all__ = [
     "OCREngine",
     "OCRResult",
     "RedactionSettings",
+    "RuntimeOptions",
     "TextRecognizerError",
     "WordResult",
     "decode_png",

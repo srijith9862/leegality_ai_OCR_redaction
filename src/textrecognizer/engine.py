@@ -40,17 +40,9 @@ class OCREngine:
         settings = settings or EngineSettings()
         detector_config, recogniser_config = load_model_config(Path(model_directory))
         return cls(
-            OnnxTextDetector(
-                detector_config,
-                settings.redaction.threshold,
-                settings.threads,
-                settings.idle_spinning,
-            ),
+            OnnxTextDetector(detector_config, settings.redaction.threshold, settings.runtime),
             OnnxTextRecogniser(
-                recogniser_config,
-                settings.recognition_batch_size,
-                settings.threads,
-                settings.idle_spinning,
+                recogniser_config, settings.recognition_batch_size, settings.runtime
             ),
             settings,
         )

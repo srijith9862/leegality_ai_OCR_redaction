@@ -85,7 +85,7 @@ def worker(part: str, backend: str, threads: int, samples: int) -> dict:
     """Measure one setup. Runs in a separate process."""
     from textrecognizer.config import EngineSettings, load_model_config
     from textrecognizer.preprocessing import to_model_input
-    from textrecognizer.runtime import create_session
+    from textrecognizer.runtime import RuntimeOptions, create_session
 
     detector, recogniser = load_model_config(Path("models"))
     if part == "engine":
@@ -93,7 +93,8 @@ def worker(part: str, backend: str, threads: int, samples: int) -> dict:
 
         # Import the engine before loading any data, so memory use is easier to explain.
         started = time.perf_counter()
-        engine = OCREngine.from_pretrained("models", EngineSettings(threads=threads))
+        settings = EngineSettings(runtime=RuntimeOptions(threads=threads))
+        engine = OCREngine.from_pretrained("models", settings)
         load_seconds = time.perf_counter() - started
         images = load_inputs("page", samples)
         result = measure(lambda i: engine.process(images[i]), len(images))
@@ -145,7 +146,7 @@ def worker(part: str, backend: str, threads: int, samples: int) -> dict:
 
     else:
         path = INT8_RECOGNISER if backend == "onnx_int8" else config.path
-        session = create_session(path, threads)
+        session = create_session(path, options=RuntimeOptions(threads=threads))
 
         def infer(pixels: np.ndarray) -> object:
             return session.run(None, {"pixels": pixels})
@@ -205,7 +206,9 @@ def compare_int8_accuracy() -> dict:
     keys = ("exact_match", "exact_match_ignore_case_and_punctuation", "amount_exact_match")
     results = {}
     for name, path in (("onnx_fp32", config.path), ("onnx_int8", INT8_RECOGNISER)):
-        recogniser = OnnxTextRecogniser(replace(config, path=path))
+        recogniser = OnnxTextRecogniser(
+            replace(config, path=path, sha256=None)  # the INT8 file is not in config.json
+        )
         results[name] = {}
         for dataset, crops in sets.items():
             metrics = score(recogniser, crops)

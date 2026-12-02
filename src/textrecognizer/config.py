@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from .preprocessing import Step
+from .runtime import RuntimeOptions
 from .types import ModelError
 
 
@@ -73,21 +73,21 @@ class RedactionSettings:
 class EngineSettings:
     preprocessing: tuple[Step, ...] = ()  # optional steps are off by default
     redaction: RedactionSettings = field(default_factory=RedactionSettings)
-    threads: int | None = None  # None uses up to 4 threads
     recognition_batch_size: int = 64
-    # False stops ONNX Runtime threads busy-waiting between runs. Results do not change;
-    # this saves CPU in a service that is often idle.
-    idle_spinning: bool = True
+    # Threads, idle spinning, memory arena and execution providers for ONNX Runtime.
+    runtime: RuntimeOptions = field(default_factory=RuntimeOptions)
 
     def __post_init__(self) -> None:
         if self.recognition_batch_size < 1:
             raise ValueError("recognition batch size must be at least 1")
-        if self.threads is not None and self.threads < 1:
-            raise ValueError("threads must be at least 1")
 
 
 def load_model_config(directory: Path) -> tuple[DetectorConfig, RecogniserConfig]:
-    """Read the settings and check that each model file matches its checksum."""
+    """Read the settings and check that each model file exists.
+
+    Each file's checksum is checked when the model is loaded, on the same bytes
+    (see ``runtime.create_session``), so the file is read only once.
+    """
     path = directory / "config.json"
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -131,8 +131,8 @@ def _size(section: dict) -> tuple[int, int]:
 
 def _checked_file(directory: Path, section: dict) -> Path:
     path = directory / section["file"]
-    with path.open("rb") as handle:
-        digest = hashlib.file_digest(handle, "sha256").hexdigest()
-    if digest != section["sha256"]:
-        raise ModelError(f"{path.name} does not match its checksum in config.json")
+    if not path.is_file():
+        raise FileNotFoundError(2, "No such file", str(path))
+    if not isinstance(section["sha256"], str) or len(section["sha256"]) != 64:
+        raise ValueError(f"{path.name} needs a SHA-256 checksum in config.json")
     return path

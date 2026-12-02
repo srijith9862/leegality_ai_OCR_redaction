@@ -10,7 +10,7 @@ import numpy as np
 
 from .config import RecogniserConfig
 from .preprocessing import to_model_input
-from .runtime import check_model_shapes, create_session
+from .runtime import RuntimeOptions, check_model_shapes, create_session
 
 # These match docTR. Very wide crops would be squashed too much at 32 x 128, so they
 # are read in overlapping parts and then joined.
@@ -32,12 +32,11 @@ class OnnxTextRecogniser:
         self,
         config: RecogniserConfig,
         batch_size: int = 64,
-        threads: int | None = None,
-        idle_spinning: bool = True,
+        runtime: RuntimeOptions | None = None,
     ) -> None:
         self.config = config
         self.batch_size = batch_size
-        self._session = create_session(config.path, threads, config.sha256, idle_spinning)
+        self._session = create_session(config.path, config.sha256, runtime)
         check_model_shapes(
             self._session, config.path.name, config.input_size, config.blank_index + 1
         )
