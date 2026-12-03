@@ -52,11 +52,11 @@ region that would have been found in the original.
 | `image_io.py` | Safely decodes and encodes PNG data in memory |
 | `preprocessing.py` | Optional grayscale, scaling and sharpening, plus the input preparation each model needs |
 | `detection.py` | Runs the detector, creates boxes and converts coordinates. `TextDetector` is the interface for swapping in another detector |
-| `recognition.py` | Creates word crops, runs the CRNN, decodes its output and handles very wide crops. `TextRecogniser` is the interface for swapping in another recogniser |
+| `recognition.py` | Creates word crops, runs the CRNN, decodes its output and joins the parts of very wide crops by character position. `TextRecogniser` is the interface for swapping in another recogniser; `CtcTextRecogniser` takes any CTC model as a function, which training uses to score PyTorch models the same way |
 | `views.py` | Adds the rotated, padded and tiled checks used for redaction |
 | `redaction.py` | Creates masks, inpaints them and checks for remaining text |
-| `runtime.py` | Creates ONNX Runtime sessions for CPU from the checked model bytes, and checks each model's input and output sizes against `config.json` |
-| `config.py` | Loads model settings, checks model checksums and stores engine settings |
+| `runtime.py` | Loads each model once from its checked bytes, with OpenVINO (used when installed) or ONNX Runtime, and checks its input and output sizes against `config.json`. `RuntimeOptions` sets the backend, threads, idle spinning and memory arena |
+| `config.py` | Loads model settings and stores engine and redaction settings |
 | `types.py` | Defines results and expected errors |
 
 ## Main decisions
@@ -80,6 +80,20 @@ combined mask, so damage from inpainting does not build up.
 padded images be mapped back to the original. The final boxes are whole pixels, rounded
 outward, in this order: `[top, left, bottom, right]`. Bottom and right are exclusive, so
 `image[top:bottom, left:right]` contains the whole box.
+
+**The padding added for the detector is removed exactly.** The resize and padding are
+described by one function (`input_layout`), so boxes are mapped back with the same
+rounding, and boxes that fall only in the padding are dropped.
+
+**Very wide words are joined by position.** Each character's position comes from the
+centre of its run of CTC time steps. Each part keeps the characters before the middle of
+its overlap with the next part, and a character read by both parts just either side of
+the cut is kept once. Matching text instead cannot tell how much of a run such as
+`1111` the parts share.
+
+**OpenVINO is used when installed.** On the test laptop it ran the detector about 30%
+faster than ONNX Runtime, and read all 2,386 validation word crops identically. Set
+`RuntimeOptions(backend="onnxruntime")` to use ONNX Runtime instead.
 
 **PyTorch is not needed to run the engine.** Pillow's bilinear resize differed from
 docTR's by no more than 1 out of 255 for each colour value on the eight pages tested.
@@ -135,24 +149,16 @@ All limits that apply while an upload arrives are in one ASGI middleware
 - Reading order may be wrong on pages with several columns or a strong tilt.
 - Tilted or sideways text may be found for redaction, but the engine does not rotate
   word crops before reading them.
-- Pages are resized to fit 1024 x 1024 for detection, so very small text on large pages
-  may be missed, by reading and by redaction, with no warning: repeat checks look at the
-  page the same way. On a 6300 x 6000 test page, the detector still found 14 text regions
-  in 1000 x 900 pieces of the redacted page. With the optional tiled view, it found
-  none. Tiles help redaction only, not reading. Turning tiles
-  on automatically for large pages, and using them in the final check, would change
-  results, so it was not done after the freeze.
-- Very wide crops (more than 8:1) are read in overlapping parts, and the parts are
-  joined by matching their text. In a run of the same character, the overlap is
-  ambiguous, so a digit can be added or lost (4 of 5 long test numbers were wrong).
-  Joining by position within each part would fix this, but changes results.
-- Boxes are mapped back from the padded 1024 x 1024 input as docTR does, which can be
-  off by up to one input pixel (about 3 pixels on a 2480 x 3508 page).
-- A detected box that lies entirely in the padding is clipped to the image edge rather
-  than dropped. This has not been seen to happen.
-- 16-bit grayscale PNGs ignore a transparent colour (it is shown as black, not white).
-- Box margins are 30% of each box's shorter side, so boxes that join a block of text
-  get very large margins and can mask much more than the text.
-- Every image has a fixed cost: even a 1 x 1 image is scaled to 1024 x 1024 and checked
-  at least four times, which took about 3.5 seconds on the test laptop.
+- Pages are resized to fit 1024 x 1024 for detection, so small or thin text on large
+  pages can be missed. Since version 1.4, pages longer than 2048 pixels are also
+  checked in four overlapping tiles, before redaction and in every repeat check
+  (`RedactionSettings.tiles_above`). On a 6300 x 6000 test page, this removed all 14
+  text regions that were left before. It also costs time: a 4096 x 2304 validation page
+  took 18 seconds instead of 7. Tiles help redaction, not reading.
+- Very wide crops (more than 8:1) are read in overlapping parts. Since version 1.4, the
+  parts are joined by where each character was read, not by matching text, so runs of
+  one digit keep their length far more often (49 of 51 synthetic long numbers read
+  exactly, compared with 37). Errors can remain near the joins.
+- Every image has a fixed cost: even a small image is scaled to 1024 x 1024 and checked
+  at least twice; images under 32 pixels skip the extra views.
 - Inpainting can damage backgrounds, lines and logos near text.

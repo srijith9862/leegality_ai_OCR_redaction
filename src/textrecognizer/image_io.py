@@ -52,9 +52,13 @@ def _check_size(width: int, height: int, max_pixels: int) -> None:
 def _to_rgb(image: Image.Image) -> np.ndarray:
     if image.mode.startswith("I"):
         # Pillow would clip 16-bit grayscale to 255, so scale it to 8 bits instead.
-        gray = np.clip(np.asarray(image).astype(np.int64), 0, 65_535)
-        gray = ((gray + 128) // 257).astype(np.uint8)
-        return np.repeat(gray[:, :, None], 3, axis=2)
+        raw = np.asarray(image).astype(np.int64)
+        gray = ((np.clip(raw, 0, 65_535) + 128) // 257).astype(np.uint8)
+        rgb = np.repeat(gray[:, :, None], 3, axis=2)
+        transparent = image.info.get("transparency")
+        if isinstance(transparent, int):
+            rgb[raw == transparent] = 255  # placed on white, like other transparent images
+        return rgb
     if image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info:
         rgba = image.convert("RGBA")
         white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))

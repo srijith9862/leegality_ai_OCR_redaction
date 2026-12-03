@@ -24,6 +24,7 @@ import torch
 from doctr.models.preprocessor import PreProcessor
 from PIL import Image
 
+from training import ROOT
 from training.data.cord import load_pages
 from training.data.iiit5k import load_official, split_validation
 from training.export_onnx import (
@@ -35,7 +36,7 @@ from training.export_onnx import (
     sha256,
 )
 
-CHECKPOINTS = Path("checkpoints")
+CHECKPOINTS = ROOT / "checkpoints"
 PRETRAINED = "docTR pretrained"  # the name export_onnx records for A
 MAX_BOX_SHIFT = 1.0  # pixels, at the detector's 1024 x 1024 input size
 REDACTION_THRESHOLD = 0.05  # lower than docTR's default, as redaction will use
@@ -242,9 +243,13 @@ def choose_checkpoint(
     same = (chosen is None and configured is None) or (
         chosen is not None and configured is not None and sha256(chosen) == sha256(configured)
     )
-    note = None if same else (
-        "these weights are not the ones models/recogniser.onnx was exported from, "
-        "so the recogniser check is expected to fail"
+    note = (
+        None
+        if same
+        else (
+            "these weights are not the ones models/recogniser.onnx was exported from, "
+            "so the recogniser check is expected to fail"
+        )
     )
     return chosen, note
 
@@ -260,12 +265,10 @@ def main() -> None:
         help="default: the checkpoint named in models/config.json",
     )
     recogniser_choice.add_argument("--pretrained-recogniser", action="store_true")
-    parser.add_argument("--output", type=Path, default=Path("reports/onnx_parity.json"))
+    parser.add_argument("--output", type=Path, default=ROOT / "reports/onnx_parity.json")
     args = parser.parse_args()
     try:
-        checkpoint, note = choose_checkpoint(
-            args.recogniser_checkpoint, args.pretrained_recogniser
-        )
+        checkpoint, note = choose_checkpoint(args.recogniser_checkpoint, args.pretrained_recogniser)
     except ValueError as error:
         parser.error(str(error))
     if note:

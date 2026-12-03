@@ -73,6 +73,30 @@ class Preprocessor:
         return image
 
 
+def input_layout(
+    height: int, width: int, size: tuple[int, int], *, symmetric_padding: bool
+) -> tuple[int, int, int, int]:
+    """Where a resized image sits in the model input: top, left, height and width.
+
+    The image keeps its aspect ratio and fills one dimension, as in docTR. The rest is
+    padding, split between both sides when ``symmetric_padding`` is true.
+    """
+    target_height, target_width = size
+    ratio = height / width
+    target_ratio = target_height / target_width
+    if ratio == target_ratio:
+        new_height, new_width = target_height, target_width
+    elif ratio > target_ratio:
+        new_height, new_width = target_height, max(int(target_height / ratio), 1)
+    else:
+        new_height, new_width = max(int(target_width * ratio), 1), target_width
+    top = left = 0
+    if symmetric_padding:
+        top = math.ceil((target_height - new_height) / 2)
+        left = math.ceil((target_width - new_width) / 2)
+    return top, left, new_height, new_width
+
+
 def to_model_input(
     image: np.ndarray,
     size: tuple[int, int],
@@ -88,22 +112,12 @@ def to_model_input(
     """
     target_height, target_width = size
     height, width = image.shape[:2]
-    ratio = height / width
-    target_ratio = target_height / target_width
-    if ratio == target_ratio:
-        new_height, new_width = target_height, target_width
-    elif ratio > target_ratio:
-        new_height, new_width = target_height, max(int(target_height / ratio), 1)
-    else:
-        new_height, new_width = max(int(target_width * ratio), 1), target_width
-
+    top, left, new_height, new_width = input_layout(
+        height, width, size, symmetric_padding=symmetric_padding
+    )
     resized = np.asarray(
         Image.fromarray(image).resize((new_width, new_height), Image.Resampling.BILINEAR)
     )
-    top = left = 0
-    if symmetric_padding:
-        top = math.ceil((target_height - new_height) / 2)
-        left = math.ceil((target_width - new_width) / 2)
     canvas = np.zeros((target_height, target_width, 3), dtype=np.uint8)
     canvas[top : top + new_height, left : left + new_width] = resized
     return ((canvas.astype(np.float32) / 255 - mean) / std).transpose(2, 0, 1)

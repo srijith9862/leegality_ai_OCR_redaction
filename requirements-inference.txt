@@ -8,6 +8,9 @@ onnxruntime==1.32.0
 opencv-python-headless==5.1.0.95
 pillow==13.0.0
 pyclipper==1.4.0
+# Runs the detector about 30% faster than ONNX Runtime on the test laptop (Intel CPU).
+# The engine uses it when it is installed; see RuntimeOptions in the README.
+openvino==2026.5.0
 
 # API
 fastapi==0.165.0

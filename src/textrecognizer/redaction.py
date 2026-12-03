@@ -38,11 +38,11 @@ class Redactor:
         ``regions`` are (left, top, right, bottom) fractions that the normal check has
         already found. Any extra views are added here. The input is not changed.
         """
-        extra = [VIEWS[name](self.detector, image) for name in self.settings.views]
+        views, check_views = self._views(regions, *image.shape[:2])
+        extra = [VIEWS[name](self.detector, image) for name in views]
         regions = np.concatenate([regions, *extra])
         mask = self._mask(regions, image, growth=1)
         redacted = self._inpaint(image, mask)
-        check_views = self.settings.views if self.settings.recheck_with_views else ()
 
         # Always check at least once, even when no text was found the first time.
         for extra_pass in range(self.settings.extra_passes + 1):
@@ -58,12 +58,28 @@ class Redactor:
         count = count_areas(remaining, *image.shape[:2])
         return redacted, mask, [RESIDUAL_TEXT_WARNING.format(count=count)]
 
+    def _views(
+        self, regions: np.ndarray, height: int, width: int
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """The extra views to use before redaction, and in repeat checks."""
+        settings = self.settings
+        if max(height, width) < settings.views_min_size:
+            return (), ()
+        views = settings.views
+        checks = views if settings.recheck_with_views else ()
+        limit = settings.tiles_above
+        if limit is not None and max(height, width) > limit:
+            views = views if "tiles" in views else (*views, "tiles")
+            checks = checks if "tiles" in checks else (*checks, "tiles")
+        return views, checks
+
     def _mask(self, regions: np.ndarray, image: np.ndarray, growth: int) -> np.ndarray:
         return build_mask(
             regions,
             *image.shape[:2],
             expand_ratio=self.settings.expand_ratio * growth,
             min_expand=self.settings.min_expand * growth,
+            margin_cap=self.settings.margin_cap,
         )
 
     def _inpaint(self, image: np.ndarray, mask: np.ndarray) -> np.ndarray:
@@ -76,16 +92,26 @@ class Redactor:
 
 
 def build_mask(
-    regions: np.ndarray, height: int, width: int, *, expand_ratio: float, min_expand: int
+    regions: np.ndarray,
+    height: int,
+    width: int,
+    *,
+    expand_ratio: float,
+    min_expand: int,
+    margin_cap: float | None = None,
 ) -> np.ndarray:
     """Return a mask (255 = remove) that covers each region and a margin around it.
 
-    The margin depends on the shorter side, so it suits both wide and tall regions.
+    The margin depends on the shorter side, so it suits both wide and tall regions. With
+    ``margin_cap``, that side counts as at most ``margin_cap`` times the median shorter
+    side of all the regions, so a box that joins several lines does not get a huge margin.
     """
     mask = np.zeros((height, width), dtype=np.uint8)
-    for top, left, bottom, right in to_pixel_boxes(regions, height, width):
-        shorter_side = min(bottom - top, right - left)
-        margin = max(min_expand, int(np.ceil(shorter_side * expand_ratio)))
+    boxes = to_pixel_boxes(regions, height, width)
+    sides = np.minimum(boxes[:, 2] - boxes[:, 0], boxes[:, 3] - boxes[:, 1])
+    cap = margin_cap * float(np.median(sides)) if margin_cap and len(sides) else np.inf
+    for (top, left, bottom, right), shorter_side in zip(boxes, sides, strict=True):
+        margin = max(min_expand, int(np.ceil(min(shorter_side, cap) * expand_ratio)))
         mask[
             max(top - margin, 0) : min(bottom + margin, height),
             max(left - margin, 0) : min(right + margin, width),

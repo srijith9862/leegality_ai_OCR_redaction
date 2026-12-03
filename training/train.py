@@ -19,13 +19,13 @@ import json
 import math
 import time
 from dataclasses import asdict, dataclass
-from pathlib import Path
 
 import numpy as np
 import torch
 from torch import nn
 
 from textrecognizer.preprocessing import to_model_input
+from training import ROOT
 from training.data.crops import (
     Crop,
     augment,
@@ -38,8 +38,8 @@ from training.evaluate import TorchTextRecogniser, predict, score
 from training.export_onnx import load_recogniser
 from training.metrics import SelectionScores, is_allowed, normalise
 
-CHECKPOINTS = Path("checkpoints")
-REPORTS = Path("reports")
+CHECKPOINTS = ROOT / "checkpoints"
+REPORTS = ROOT / "reports"
 TIME_STEPS = 32  # CRNN output length for a 128-pixel-wide input
 
 
@@ -147,9 +147,7 @@ def main() -> None:
     model = load_recogniser()
     recogniser = TorchTextRecogniser(model)
     # A timing run saves nothing, not even the list of filtered-out crops.
-    sources, counts = build_sources(
-        args.run, model, config, rng, save_filter=not args.time_only
-    )
+    sources, counts = build_sources(args.run, model, config, rng, save_filter=not args.time_only)
     model.exportable = False
     optimiser = torch.optim.AdamW(
         model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay

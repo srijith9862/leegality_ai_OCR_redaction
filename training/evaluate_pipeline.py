@@ -23,6 +23,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from textrecognizer import OCREngine
+from training import ROOT
 from training.data.cord import load_pages
 from training.metrics import normalise
 from training.tune_redaction import FULLY_COVERED, UNTOUCHED, word_coverage
@@ -78,17 +79,20 @@ def main() -> None:
         help="confirm that the system is frozen and the test pages may be used",
     )
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--models", type=Path, default=ROOT / "models", help="models folder to evaluate"
+    )
     args = parser.parse_args()
     if args.split == "test" and not args.final_test:
         parser.error("the test pages are for the final run only; add --final-test to use them")
-    output = args.output or Path(f"reports/pipeline_{args.split}.json")
+    output = args.output or ROOT / f"reports/pipeline_{args.split}.json"
     if args.split == "test" and output.exists():
         parser.error(
             f"{output} already exists. The test pages are used once, so it is never "
             "replaced. Move it first only if a new final run is really intended."
         )
 
-    engine = OCREngine.from_pretrained("models")
+    engine = OCREngine.from_pretrained(args.models)
     labelled = predicted = found = read = page_count = pages_with_warning = 0
     coverage: list[np.ndarray] = []
     masked: list[float] = []
@@ -115,9 +119,7 @@ def main() -> None:
         labelled += len(words)
         predicted += len(result.words)
         found += len(matches)
-        read += sum(
-            normalise(words[i].text) == normalise(result.words[j].word) for i, j in matches
-        )
+        read += sum(normalise(words[i].text) == normalise(result.words[j].word) for i, j in matches)
         coverage.append(word_coverage(page, result.redaction_mask))
         masked.append(float((result.redaction_mask > 0).mean()))
 

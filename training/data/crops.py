@@ -3,20 +3,21 @@
 from __future__ import annotations
 
 import csv
+import itertools
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image
 
 from textrecognizer.recognition import MAX_ASPECT_RATIO
+from training import ROOT
 from training.data.cord import load_pages
 from training.data.iiit5k import Sample, load_official, split_validation
 from training.metrics import normalise
 
-FILTER_FILE = Path("reports/manifests/iiit5k_filtered_out.csv")
+FILTER_FILE = ROOT / "reports/manifests/iiit5k_filtered_out.csv"
 CROP_MARGIN = 0.15  # extra CORD image around training crops, for moving the edges
 
 
@@ -78,7 +79,7 @@ def load_cord(split: str, *, with_margin: bool = False) -> list[Crop]:
 def is_trainable(crop: Crop, vocab: str, time_steps: int) -> bool:
     """Check that CTC can learn the label and the engine would not split the crop."""
     label = normalise(crop.label)
-    repeats = sum(a == b for a, b in zip(label, label[1:]))
+    repeats = sum(a == b for a, b in itertools.pairwise(label))
     top, left, bottom, right = crop.margin
     height = crop.image.shape[0] - top - bottom
     width = crop.image.shape[1] - left - right

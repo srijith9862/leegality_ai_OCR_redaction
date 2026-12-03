@@ -20,6 +20,12 @@ Settings and models were chosen using validation data. The code was then frozen
 because of the test results. Any later fixes are listed in
 [the change log](docs/changes_after_freeze.md).
 
+**The final test results below are for the engine up to version 1.3.** Version 1.4
+changed how very wide words are read and how very large pages are redacted, plus some
+smaller accuracy fixes. Those changes were checked on validation data and synthetic
+images only, because the test sets are used once. See
+[Version 1.4 changes](#version-14-changes).
+
 ### Reading words (final test)
 
 | Model | Training data | CORD exact match | CORD amounts | IIIT-5K\* | IIIT-5K unseen prefixes\* |
@@ -108,9 +114,40 @@ threads. Results are from 20 samples, after 3 warm-up runs. Times vary between c
   failed the accuracy rule (no more than a 0.30-point drop) at every thread count, and
   the speed rule (at least 15% faster) at the default 4 threads.
 
+- **OpenVINO (version 1.4).** The table above is for ONNX Runtime. In a separate test on
+  5 validation pages with 4 threads, OpenVINO took 993 ms per detector run instead of
+  1,410 ms, and 52.6 ms instead of 62.8 ms for 32 words, with near-identical outputs.
+  It is used when installed; `RuntimeOptions(backend="onnxruntime")` turns it off. Its
+  throughput mode was slower than its latency mode, which is the one used.
+
 Redaction uses most of the full-page time. The detector runs three times to find text
 for redaction, then at least once more to check the result. Detailed results are in
 [`reports/`](reports/).
+
+## Version 1.4 changes
+
+Version 1.4 includes fixes that change the engine's results. They were checked on the
+100 CORD validation pages and on synthetic images, not on the test sets. Full details
+are in the [change log](docs/changes_after_freeze.md#version-14-changes-that-alter-results).
+
+- **Long numbers:** very wide words are joined by character position. Synthetic long
+  numbers read exactly rose from 37 to 49 of 51 on a held-out set.
+- **Large pages:** pages longer than 2048 pixels are also checked in tiles. On the 15
+  large validation pages, words not fully covered fell from 1 to 0, but those pages
+  took about twice as long.
+- **Smaller fixes:** exact removal of the detector's padding, no boxes from the padding
+  alone, smaller margins for boxes that join a block of text, and white for transparent
+  16-bit PNG pixels.
+- **Faster CPU inference:** OpenVINO runs the models when installed (it is in the
+  requirements). On the test laptop the detector ran about 30% faster, with identical
+  validation results.
+
+Smaller docTR detectors, LaMa inpainting, PP-OCR recognisers and OnnxTR were also
+tested on validation data and not adopted; the change log gives the numbers.
+
+On the 100 validation pages, version 1.4 left 2 labelled words not fully covered,
+compared with 3 for version 1.3. Detection precision rose from 86.46% to 86.57%, and
+recall stayed at 96.43%. Exact-text recall moved from 91.90% to 91.86% (one word).
 
 ## Key decisions
 
@@ -195,9 +232,14 @@ OpenCV package, which does not need the graphics libraries that minimal Linux se
 leave out. The full installation uses `opencv-python`, because docTR needs it. Do not
 install both in one environment.
 
+**With uv (optional):** `uv.lock` pins the same versions with hashes. For example,
+`uv sync --frozen --extra headless --extra api` creates `.venv` with the smaller
+installation, and `--extra train` the full one. pip and the requirements files remain
+the main, tested way.
+
 The models are included. Once the packages are installed, the engine, CLI and API work
-offline. The Unix launcher works in Git Bash on Windows, but **has not been tested on
-Linux or macOS**.
+offline. The Unix launcher works in Git Bash on Windows; on Linux it is run by the
+automated tests (see [Test](#test)). macOS can be tested on request but was not run.
 
 ## Use the command-line tool
 
@@ -246,6 +288,10 @@ refused before anything changes. If a file cannot be saved, for example because 
 open in another program, the previous results are put back. If that also fails, the
 error message says where each previous file was kept and which files are from this run.
 
+Several images can be given at once, and the models are loaded only once:
+`textrecognizer.exe a.png b.png c.png`. A failed image does not stop the others; the exit
+code is that of the first failure.
+
 Use `--models FOLDER`, or set `TEXTRECOGNIZER_MODELS`, to load models from another
 folder. The folder must contain both ONNX models and their matching `config.json`.
 
@@ -277,6 +323,7 @@ On Linux or macOS, use `curl` with the same options.
 | Endpoint | Response |
 |---|---|
 | `POST /v1/process` | `words`, `warnings` and `redacted_image_base64` (a PNG encoded as base64) |
+| `POST /v1/redact` | Only the redacted PNG, as raw bytes (smaller and faster than base64). The number of warnings is in the `X-Redaction-Warnings` header |
 | `GET /health` | `{"status": "ready"}` when the models are loaded |
 | `GET /docs` | Interactive API guide; needs internet access to load the page's scripts |
 
@@ -326,6 +373,12 @@ print(result.warnings)
 Path("redacted.png").write_bytes(encode_png(result.redacted_image))
 ```
 
+ONNX Runtime can be tuned with `RuntimeOptions`, for example
+`EngineSettings(runtime=RuntimeOptions(memory_arena=False))`. Turning off the memory
+arena lowered peak memory by about 40% on validation pages, but can be slower. Other
+execution providers can be listed in `providers`; they need their own ONNX Runtime
+package.
+
 Grayscale, scaling and sharpening are available, but off by default. The
 [architecture guide](docs/architecture.md#optional-preprocessing) explains how to use
 them and add other steps.
@@ -338,6 +391,11 @@ them and add other steps.
 
 On Linux or macOS, use `./.venv/bin/python` instead. With the smaller installation,
 tests that need extra packages are skipped.
+
+The project also uses `ruff check .`, `ruff format --check .` and `mypy` (settings are
+in `pyproject.toml`). The GitHub Actions workflow in `.github/workflows/ci.yml` runs
+them, the tests on Linux and Windows with Python 3.12 and 3.14, and the launchers. It
+downloads the models from a release of the repository, because they are not in Git.
 
 ## Train and reproduce the results
 
@@ -395,17 +453,15 @@ and `reports/training_C.json`.
 - **Redaction can miss text.** The remaining text found in the visual check was sideways
   or cut off by an edge. Repeat checks use the same detector and can miss the same text,
   so **no warning does not mean the image is safe to share**.
-- **Very large pages can keep small text, with no warning.** The detector sees every
-  page at 1024 x 1024 pixels. On a 6300 x 6000-pixel test page made of copies of the
-  sample invoice, the detector still found 14 text regions in the redacted page when it
-  looked at it in 1000 x 900 pieces. With the `tiles` check turned on, it found none:
-  `RedactionSettings(views=("rotated", "padded", "tiles"))`. It is off by default
-  because it was not tuned on validation data.
-- **Long numbers can gain or lose a repeated digit.** Words more than 8 times wider than
-  they are tall, such as card, account and reference numbers, are read in overlapping
-  parts. Joining the parts can add or drop a digit in a run of the same digit. In a
-  test, `4111111111111111` was read with one extra `1`, and 4 of 5 such numbers were
-  wrong. Redaction is not affected. Check long numbers before relying on them.
+- **Large pages are slower.** Since version 1.4, pages longer than 2048 pixels are
+  also checked in tiles, because small or thin text could stay visible without them.
+  This made a 4096 x 2304 page take about 18 seconds instead of 7. Set
+  `RedactionSettings(tiles_above=None)` to turn it off, at the cost of that safety.
+- **Long numbers can still be misread.** Since version 1.4, very wide words are joined
+  by character position, which fixed most added or dropped digits in runs such as
+  `1111` (49 of 51 synthetic long numbers read exactly, compared with 37). Errors near
+  the joins remain possible, so check long numbers before relying on them. Redaction is
+  not affected.
 - **IIIT-5K validation scores were much higher than the test scores.** A scored 95.0%
   on validation but 82.63% on test, ignoring case and punctuation, even though it was
   not trained further. docTR may have used some of these images for pretraining, or the

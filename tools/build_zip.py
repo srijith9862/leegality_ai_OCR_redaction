@@ -47,9 +47,7 @@ BINARY_SUFFIXES = {".onnx", ".pt", ".png"}
 PRIVATE_PATTERNS = {
     "a Windows user folder": re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+\w", re.IGNORECASE),
     "a Unix home folder": re.compile(r"/(?:home|Users)/[A-Za-z]\w*/"),
-    "an email address": re.compile(
-        r"\b[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b"
-    ),
+    "an email address": re.compile(r"\b[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b"),
     "a private key": re.compile("-----BEGIN [A-Z ]*" + "PRIVATE KEY-----"),
     "an access token": re.compile(r"\b(?:hf_|ghp_|github_pat_|sk-|AKIA)[A-Za-z0-9_-]{16,}"),
 }

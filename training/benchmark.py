@@ -20,16 +20,17 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from pathlib import Path
 
 import numpy as np
 import psutil
 
+from training import ROOT
+
 THREADS = (1, 2, 4)
 WARMUP = 3
 BATCH = 32
-INT8_RECOGNISER = Path("outputs/benchmark/recogniser.int8.onnx")
-INPUTS = Path("outputs/benchmark/inputs.npz")
+INT8_RECOGNISER = ROOT / "outputs/benchmark/recogniser.int8.onnx"
+INPUTS = ROOT / "outputs/benchmark/inputs.npz"
 
 
 def peak_memory_mb() -> float:
@@ -87,14 +88,14 @@ def worker(part: str, backend: str, threads: int, samples: int) -> dict:
     from textrecognizer.preprocessing import to_model_input
     from textrecognizer.runtime import RuntimeOptions, create_session
 
-    detector, recogniser = load_model_config(Path("models"))
+    detector, recogniser = load_model_config(ROOT / "models")
     if part == "engine":
         from textrecognizer import OCREngine
 
         # Import the engine before loading any data, so memory use is easier to explain.
         started = time.perf_counter()
         settings = EngineSettings(runtime=RuntimeOptions(threads=threads))
-        engine = OCREngine.from_pretrained("models", settings)
+        engine = OCREngine.from_pretrained(ROOT / "models", settings)
         load_seconds = time.perf_counter() - started
         images = load_inputs("page", samples)
         result = measure(lambda i: engine.process(images[i]), len(images))
@@ -164,8 +165,15 @@ def _summary(load_seconds: float, backend: str) -> dict[str, float]:
 
 def run_worker(part: str, backend: str, threads: int, samples: int) -> dict:
     command = [
-        sys.executable, "-m", "training.benchmark", "--worker",
-        part, backend, str(threads), "--samples", str(samples),
+        sys.executable,
+        "-m",
+        "training.benchmark",
+        "--worker",
+        part,
+        backend,
+        str(threads),
+        "--samples",
+        str(samples),
     ]
     output = subprocess.run(command, capture_output=True, text=True, check=False)
     if output.returncode:
@@ -182,7 +190,7 @@ def make_int8_recogniser() -> None:
 
     from textrecognizer.config import load_model_config
 
-    _, config = load_model_config(Path("models"))
+    _, config = load_model_config(ROOT / "models")
     INT8_RECOGNISER.parent.mkdir(parents=True, exist_ok=True)
     # Only these layers are changed. Dynamic INT8 convolutions are often slower on CPUs.
     quantize_dynamic(
@@ -201,7 +209,7 @@ def compare_int8_accuracy() -> dict:
     from textrecognizer.recognition import OnnxTextRecogniser
     from training.evaluate import evaluation_sets, score
 
-    _, config = load_model_config(Path("models"))
+    _, config = load_model_config(ROOT / "models")
     sets = evaluation_sets("val")
     keys = ("exact_match", "exact_match_ignore_case_and_punctuation", "amount_exact_match")
     results = {}
@@ -247,7 +255,7 @@ def main() -> None:
             results.append(run_worker("recogniser", backend, threads, args.samples))
         results.append(run_worker("engine", "onnx", threads, args.samples))
 
-    models = Path("models")
+    models = ROOT / "models"
     report = {
         "cpu": platform.processor(),
         "physical_cores": psutil.cpu_count(logical=False),
@@ -280,7 +288,7 @@ def main() -> None:
         "int8_accuracy_on_validation": compare_int8_accuracy(),
         "results": results,
     }
-    Path("reports/benchmark.json").write_text(
+    (ROOT / "reports/benchmark.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps({k: v for k, v in report.items() if k != "results"}, indent=2))

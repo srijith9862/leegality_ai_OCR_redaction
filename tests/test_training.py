@@ -83,9 +83,7 @@ class SelectionTests(unittest.TestCase):
         clear_gain = SelectionScores(91, 96, 95)
         self.assertEqual(choose_model(self.baseline, {"B": worse_documents}), "A")
         self.assertEqual(choose_model(self.baseline, {"C": small_gain}), "A")
-        self.assertEqual(
-            choose_model(self.baseline, {"B": worse_documents, "C": clear_gain}), "C"
-        )
+        self.assertEqual(choose_model(self.baseline, {"B": worse_documents, "C": clear_gain}), "C")
         self.assertEqual(choose_model(self.baseline, {}), "A")
 
 
@@ -128,6 +126,104 @@ class CropTests(unittest.TestCase):
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class SplitAndScoringTests(unittest.TestCase):
+    def test_validation_split_keeps_each_prefix_group_together(self):
+        from training.data.iiit5k import Sample, split_validation
+
+        samples = [
+            Sample(f"train/{group}_{index}.png", "x")
+            for group in range(100, 160)
+            for index in range(1, 1 + group % 5)
+        ]
+        train, val = split_validation(samples)
+        self.assertEqual(len(train) + len(val), len(samples))
+        self.assertFalse({s.group for s in train} & {s.group for s in val})
+        self.assertAlmostEqual(len(val) / len(samples), 0.10, delta=0.03)
+        self.assertEqual(split_validation(samples), (train, val))  # same every time
+
+    def test_interval_resamples_whole_groups(self):
+        # Two groups that are always right or always wrong give a wide interval; with
+        # 50 groups of each, it is narrow and close to 50%.
+        few = grouped_interval(np.array([1] * 10 + [0] * 10), ["a"] * 10 + ["b"] * 10)
+        groups = [str(i // 2) for i in range(200)]
+        many = grouped_interval(np.array([(i // 2) % 2 for i in range(200)]), groups)
+        self.assertEqual(few, [0.0, 100.0])
+        self.assertTrue(35 < many[0] < 50 < many[1] < 65)
+
+    def test_box_matching_maximises_matches(self):
+        try:
+            from training.evaluate_pipeline import iou_matrix, match_boxes
+        except ModuleNotFoundError as error:
+            self.skipTest(f"scipy is not installed: {error}")
+        labels = np.array([[0, 0, 10, 10], [0, 8, 10, 18]])
+        # The first prediction overlaps both labels; greedy matching by best IoU would
+        # give it to the first label and leave the second unmatched.
+        predictions = np.array([[0, 1, 10, 11], [0, 6, 10, 15]])
+        self.assertAlmostEqual(float(iou_matrix(labels[:1], labels[:1])[0, 0]), 1.0)
+        self.assertEqual(sorted(match_boxes(labels, predictions)), [(0, 0), (1, 1)])
+        self.assertEqual(match_boxes(labels, np.zeros((0, 4))), [])
+
+    def test_coverage_uses_the_word_outline(self):
+        try:
+            from training.data.cord import Page, Word
+            from training.tune_redaction import word_coverage
+        except ModuleNotFoundError as error:
+            self.skipTest(f"training packages are not installed: {error}")
+        word = Word("x", ((10, 10), (30, 10), (30, 20), (10, 20)))
+        page = Page("p", np.zeros((50, 50, 3), np.uint8), (word,), "hash")
+        mask = np.zeros((50, 50), np.uint8)
+        self.assertEqual(word_coverage(page, mask).tolist(), [0.0])
+        mask[10:21, 10:31] = 255
+        self.assertEqual(word_coverage(page, mask).tolist(), [1.0])
+        mask[10:21, 10:20] = 0
+        self.assertTrue(0.4 < word_coverage(page, mask)[0] < 0.6)
+
+
+@unittest.skipUnless(
+    all(importlib.util.find_spec(name) for name in ("torch", "doctr")),
+    "PyTorch and docTR are not installed",
+)
+class TrainingStepTests(unittest.TestCase):
+    def test_learning_rate_warms_up_then_falls(self):
+        from training.train import TrainingConfig, learning_rate_factor
+
+        config = TrainingConfig(updates=200, warmup_updates=10)
+        self.assertAlmostEqual(learning_rate_factor(0, config), 0.1)
+        self.assertAlmostEqual(learning_rate_factor(9, config), 1.0)
+        self.assertAlmostEqual(learning_rate_factor(10, config), 1.0)
+        self.assertAlmostEqual(learning_rate_factor(200, config), 0.0)
+        self.assertGreater(learning_rate_factor(50, config), learning_rate_factor(150, config))
+
+    def test_one_update_trains_weights_but_not_batch_norm_statistics(self):
+        import torch
+        from doctr.models import crnn_mobilenet_v3_large
+
+        from training.train import set_training_mode
+
+        torch.manual_seed(0)
+        model = crnn_mobilenet_v3_large(pretrained=False, pretrained_backbone=False)
+        norms = [m for m in model.modules() if isinstance(m, torch.nn.BatchNorm2d)]
+        before_stats = [m.running_mean.clone() for m in norms]
+        before_weights = [p.clone() for p in model.parameters()]
+        optimiser = torch.optim.AdamW(model.parameters(), lr=1e-3)
+
+        set_training_mode(model)
+        self.assertTrue(model.training)
+        self.assertTrue(all(not m.training for m in norms))
+        loss = model(torch.rand(2, 3, 32, 128), target=["ab", "12"])["loss"]
+        self.assertTrue(torch.isfinite(loss))
+        loss.backward()
+        optimiser.step()
+
+        for before, norm in zip(before_stats, norms, strict=True):
+            torch.testing.assert_close(before, norm.running_mean)
+        changed = sum(
+            not torch.equal(before, after)
+            for before, after in zip(before_weights, model.parameters(), strict=True)
+        )
+        self.assertGreater(changed, 0)
 
 
 @unittest.skipUnless(

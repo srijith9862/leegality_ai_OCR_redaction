@@ -82,9 +82,7 @@ def recognition_metrics(
         "count": len(truth),
         "exact_match": _percent(exact.mean()),
         "exact_match_95ci": grouped_interval(exact, groups) if groups is not None else None,
-        "exact_match_ignore_case": _percent(
-            np.mean([a.lower() == b.lower() for a, b in pairs])
-        ),
+        "exact_match_ignore_case": _percent(np.mean([a.lower() == b.lower() for a, b in pairs])),
         "exact_match_ignore_case_and_punctuation": _percent(
             np.mean([alphanumeric(a) == alphanumeric(b) for a, b in pairs])
         ),

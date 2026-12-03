@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import importlib.util
 import io
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
@@ -74,8 +82,15 @@ class PrivateContentTests(unittest.TestCase):
 class FileRuleTests(unittest.TestCase):
     def test_blocked_files(self):
         blocked = (
-            "data/x.csv", "outputs/a.png", "notes.pdf", "PLAN.md", "a/.env",
-            ".env.local", "x.log", "server.pem", ".pypirc",
+            "data/x.csv",
+            "outputs/a.png",
+            "notes.pdf",
+            "PLAN.md",
+            "a/.env",
+            ".env.local",
+            "x.log",
+            "server.pem",
+            ".pypirc",
         )
         for name in blocked:
             with self.subTest(name=name):
@@ -89,6 +104,93 @@ class FileRuleTests(unittest.TestCase):
         self.assertEqual(normalise("textrecognizer", b"a\r\nb\n"), b"a\nb\n")
         self.assertEqual(normalise("textrecognizer.cmd", b"a\nb\r\n"), b"a\r\nb\r\n")
         self.assertEqual(normalise("README.md", b"a\r\nb\n"), b"a\r\nb\n")
+
+
+@unittest.skipUnless(shutil.which("git"), "Git is not installed")
+class BuildTests(unittest.TestCase):
+    """Build a ZIP from a small temporary Git repository."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        files = {name: f"content of {name}\n".encode() for name in build_zip.REQUIRED}
+        files["textrecognizer"] = b"#!/bin/sh\r\necho hi\r\n"
+        files["textrecognizer.cmd"] = b"@echo off\necho hi\n"
+        files["models/detector.onnx"] = b"detector"
+        files["models/recogniser.onnx"] = b"recogniser"
+        files["checkpoints/C.pt"] = b"checkpoint"
+        files["samples/invoice.png"] = png_with_text()
+        files[".gitignore"] = b"models/*.onnx\ncheckpoints/\ndist/\n"
+        digest = {name: hashlib.sha256(files[name]).hexdigest() for name in files}
+        config = {
+            "detector": {"file": "detector.onnx", "sha256": digest["models/detector.onnx"]},
+            "recogniser": {
+                "file": "recogniser.onnx",
+                "sha256": digest["models/recogniser.onnx"],
+                "weights": "C.pt",
+                "weights_sha256": digest["checkpoints/C.pt"],
+            },
+        }
+        files["models/config.json"] = json.dumps(config).encode()
+        for name, content in files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "test")
+        for name, value in (("ROOT", self.root), ("OUTPUT", self.root / "dist" / "out.zip")):
+            patcher = mock.patch.object(build_zip, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def git(self, *arguments):
+        subprocess.run(
+            ["git", "-c", "user.name=test", "-c", "user.email=test@example.com", *arguments],
+            cwd=self.root,
+            check=True,
+            capture_output=True,
+        )
+
+    def build(self, *arguments):
+        with (
+            mock.patch.object(sys, "argv", ["build_zip.py", *arguments]),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            build_zip.main()
+        return zipfile.ZipFile(self.root / "dist" / "out.zip")
+
+    def test_builds_the_zip_with_the_right_files_and_line_endings(self):
+        archive = self.build()
+        names = {name.split("/", 1)[1] for name in archive.namelist()}
+        self.assertIn("checkpoints/C.pt", names)
+        self.assertIn("models/detector.onnx", names)
+        self.assertNotIn(".gitignore", names)
+        top = build_zip.TOP_FOLDER
+        self.assertEqual(archive.read(f"{top}/textrecognizer"), b"#!/bin/sh\necho hi\n")
+        self.assertEqual(archive.read(f"{top}/textrecognizer.cmd"), b"@echo off\r\necho hi\r\n")
+        mode = archive.getinfo(f"{top}/textrecognizer").external_attr >> 16
+        self.assertEqual(mode & 0o777, 0o755)
+
+    def test_uncommitted_changes_are_refused(self):
+        (self.root / "README.md").write_text("changed", encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "commit your changes"):
+            self.build()
+
+    def test_private_terms_and_blocked_files_are_refused(self):
+        with self.assertRaisesRegex(SystemExit, "private term"):
+            self.build("--private-term", "content of README")
+        (self.root / "PLAN.md").write_text("plan", encoding="utf-8")
+        self.git("add", "PLAN.md")
+        self.git("commit", "-q", "-m", "plan")
+        with self.assertRaisesRegex(SystemExit, "unwanted files"):
+            self.build()
+
+    def test_a_changed_model_or_checkpoint_is_refused(self):
+        (self.root / "checkpoints" / "C.pt").write_bytes(b"other")
+        with self.assertRaisesRegex(SystemExit, "C.pt does not match its checksum"):
+            self.build()
 
 
 if __name__ == "__main__":

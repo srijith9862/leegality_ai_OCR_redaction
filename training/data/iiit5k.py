@@ -19,9 +19,11 @@ from pathlib import Path
 
 from PIL import Image
 
-RAW = Path("data/raw/iiit5k/extracted")
+from training import ROOT
+
+RAW = ROOT / "data/raw/iiit5k/extracted"
 IMAGES = RAW / "IIIT5K-Word_V3.0" / "IIIT5K"
-MANIFESTS = Path("reports/manifests")
+MANIFESTS = ROOT / "reports/manifests"
 SEED = 20261201
 VAL_FRACTION = 0.10
 
@@ -145,16 +147,12 @@ def main() -> None:
         "near_duplicates_checked": False,
         "official_train_test_overlap_by_filename_prefix": {
             "prefixes": len(official_groups & {s.group for s in test}),
-            "official_train_crops": sum(
-                s.group in {t.group for t in test} for s in official_train
-            ),
+            "official_train_crops": sum(s.group in {t.group for t in test} for s in official_train),
             "test_crops": sum(s.group in official_groups for s in test),
-            "test_crops_with_unseen_prefix": sum(
-                s.group not in official_groups for s in test
-            ),
+            "test_crops_with_unseen_prefix": sum(s.group not in official_groups for s in test),
         },
     }
-    Path("reports/iiit5k_data.json").write_text(
+    (ROOT / "reports/iiit5k_data.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(report, indent=2))

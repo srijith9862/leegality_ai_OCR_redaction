@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "textrecognizer"
-version = "1.3.0"
+dynamic = ["version"]
 description = "CPU-only OCR and text redaction engine, with a separate CLI and API"
 requires-python = ">=3.12"
 # The models are not part of the package. Use an editable install from this folder
@@ -24,9 +24,86 @@ dependencies = [
 headless = ["opencv-python-headless"]
 gui = ["opencv-python"]
 api = ["fastapi", "python-multipart", "uvicorn"]
+# Faster CPU inference; used automatically when installed.
+openvino = ["openvino"]
+# Training, evaluation, export and the full test suite. docTR needs opencv-python.
+train = [
+    "opencv-python",
+    "torch",
+    "torchvision",
+    "python-doctr",
+    "onnx",
+    "onnxscript",
+    "psutil",
+    "pyarrow",
+    "rapidfuzz",
+    "scipy",
+    "httpx",
+]
+
+# uv (optional): uv.lock pins the same versions as requirements.txt, with hashes.
+# pip and requirements.txt remain the main way to install; see README.md.
+[tool.uv]
+environments = ["sys_platform == 'win32'", "sys_platform == 'linux'"]
+conflicts = [
+    [{ extra = "headless" }, { extra = "gui" }],
+    [{ extra = "headless" }, { extra = "train" }],
+]
+constraint-dependencies = [
+    "numpy==2.5.4",
+    "onnxruntime==1.32.0",
+    "opencv-python-headless==5.1.0.95",
+    "opencv-python==5.1.0.95",
+    "pillow==13.0.0",
+    "pyclipper==1.4.0",
+    "openvino==2026.5.0",
+    "fastapi==0.165.0",
+    "python-multipart==0.0.34",
+    "uvicorn==0.55.0",
+    "torch==2.15.0",
+    "torchvision==0.29.2",
+    "python-doctr==1.2.0",
+    "onnx==1.23.2",
+    "onnxscript==0.7.2",
+    "psutil==7.2.2",
+    "pyarrow==26.0.1",
+    "rapidfuzz==3.14.6",
+    "scipy==1.18.1",
+    "httpx==0.29.0",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [project.scripts]
 textrecognizer = "textrecognizer_cli.main:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "textrecognizer.__version__" }
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "RUF"]
+ignore = [
+    "E402",  # tests and scripts add src/ to sys.path before importing
+    "RUF001", "RUF002", "RUF003",  # the docs use characters such as × and ₹ on purpose
+]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = true

@@ -13,26 +13,24 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 from textrecognizer import EngineSettings, OCREngine, RedactionSettings
 from textrecognizer.redaction import Redactor
+from training import ROOT
 from training.data.cord import load_pages
 from training.tune_redaction import FULLY_COVERED, UNTOUCHED, word_coverage
 
 SEED = 20261204
-OUTPUT = Path("outputs/redaction_review")
+OUTPUT = ROOT / "outputs/redaction_review"
 VIEWS = ("rotated", "padded")
 OPTIONS = {
     "first_version": RedactionSettings(expand_ratio=0.2, views=()),
     "larger": RedactionSettings(expand_ratio=0.3, views=()),
     "views": RedactionSettings(expand_ratio=0.3, views=VIEWS),
-    "views_and_recheck": RedactionSettings(
-        expand_ratio=0.3, views=VIEWS, recheck_with_views=True
-    ),
+    "views_and_recheck": RedactionSettings(expand_ratio=0.3, views=VIEWS, recheck_with_views=True),
 }
 
 
@@ -58,7 +56,7 @@ def main() -> None:
     pages = [pages[index] for index in sorted(chosen.tolist())]
     OUTPUT.mkdir(parents=True, exist_ok=True)
 
-    engine = OCREngine.from_pretrained("models", EngineSettings())
+    engine = OCREngine.from_pretrained(ROOT / "models", EngineSettings())
     report: dict[str, object] = {
         "seed": SEED,
         "pages": [page.page_id for page in pages],
@@ -101,7 +99,7 @@ def main() -> None:
     for page in pages:
         filename = f"{page.page_id.replace('/', '_')}__original.png"
         Image.fromarray(page.image).save(OUTPUT / filename)
-    Path("reports/redaction_comparison.json").write_text(
+    (ROOT / "reports/redaction_comparison.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
 

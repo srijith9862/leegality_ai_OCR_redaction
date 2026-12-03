@@ -23,7 +23,9 @@ from doctr.models import crnn_mobilenet_v3_large, fast_base
 from doctr.models.detection.fast.pytorch import reparameterize
 from torch import nn
 
-MODELS = Path("models")
+from training import ROOT
+
+MODELS = ROOT / "models"
 DETECTOR = "fast_base"
 RECOGNISER = "crnn_mobilenet_v3_large"
 OPSET = 18
@@ -67,9 +69,7 @@ def load_recogniser(checkpoint: Path | None = None) -> nn.Module:
     return model
 
 
-def export(
-    model: nn.Module, example: torch.Tensor, path: Path, output_name: str
-) -> None:
+def export(model: nn.Module, example: torch.Tensor, path: Path, output_name: str) -> None:
     with torch.inference_mode():
         torch.onnx.export(
             model,

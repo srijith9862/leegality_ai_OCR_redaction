@@ -56,6 +56,19 @@ class RedactionSettings:
     views: tuple[str, ...] = ("rotated", "padded")
     # Also use the extra checks in every repeat check. This is slower.
     recheck_with_views: bool = False
+    # Pages longer than this (in pixels) are also checked in tiles, before redaction and
+    # in every repeat check: the detector sees the whole page at 1024 x 1024, so small or
+    # thin text on a large page can be missed. This costs extra detector runs on large
+    # pages. A rule based on the size of the text found was tried, but it missed thin
+    # digits that tiles do find. None turns this off.
+    tiles_above: int | None = 2048
+    # Images whose longer side is shorter than this skip the extra views: they cannot
+    # hold text that the normal check would miss, and each view costs a detector run.
+    views_min_size: int = 32
+    # A margin is based on a box's shorter side, but at most this many times the
+    # page's median shorter side. Boxes that join a block of text would otherwise get
+    # very large margins. None turns this off.
+    margin_cap: float | None = 3.0
 
     def __post_init__(self) -> None:
         unknown = set(self.views) - {"rotated", "padded", "tiles"}
@@ -67,6 +80,8 @@ class RedactionSettings:
             raise ValueError("expansion and extra passes cannot be negative")
         if self.inpaint_radius < 1:
             raise ValueError("inpaint radius must be at least 1")
+        if self.margin_cap is not None and self.margin_cap <= 0:
+            raise ValueError("the margin cap must be positive")
 
 
 @dataclass(frozen=True)

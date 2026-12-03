@@ -10,6 +10,7 @@ import logging
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -28,8 +29,8 @@ try:
 except (ImportError, RuntimeError) as error:
     raise unittest.SkipTest(f"API test packages are not installed: {error}") from error
 
-from textrecognizer import ModelError, OCRResult, WordResult, decode_png, encode_png  # noqa: E402
-from textrecognizer_cli import main as cli  # noqa: E402
+from textrecognizer import ModelError, OCRResult, WordResult, decode_png, encode_png
+from textrecognizer_cli import main as cli
 
 HAS_MODELS = all((ROOT / "models" / n).exists() for n in ("detector.onnx", "recogniser.onnx"))
 BLANK = np.full((8, 10, 3), 255, np.uint8)
@@ -91,12 +92,8 @@ class ApiTests(unittest.TestCase):
 
     def test_file_size_limit_includes_the_boundary(self):
         data = encode_png(BLANK)
-        self.assertEqual(
-            upload(self.client(max_upload_bytes=len(data)), data).status_code, 200
-        )
-        self.assertEqual(
-            upload(self.client(max_upload_bytes=len(data) - 1), data).status_code, 413
-        )
+        self.assertEqual(upload(self.client(max_upload_bytes=len(data)), data).status_code, 200)
+        self.assertEqual(upload(self.client(max_upload_bytes=len(data) - 1), data).status_code, 413)
 
     def test_large_request_is_rejected_by_its_declared_size(self):
         response = upload(self.client(max_upload_bytes=100), b"x" * 200_000)
@@ -270,11 +267,18 @@ class RawAsgiTests(unittest.TestCase):
 
     def scope(self):
         return {
-            "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
-            "method": "POST", "scheme": "http", "path": "/v1/process",
-            "raw_path": b"/v1/process", "query_string": b"", "root_path": "",
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/v1/process",
+            "raw_path": b"/v1/process",
+            "query_string": b"",
+            "root_path": "",
             "headers": [(b"content-type", b"multipart/form-data; boundary=b")],
-            "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 80),
+            "client": ("127.0.0.1", 1),
+            "server": ("127.0.0.1", 80),
         }
 
     def test_stalled_upload_returns_408(self):
@@ -305,6 +309,26 @@ class RawAsgiTests(unittest.TestCase):
 
 
 class StartupAndModelTests(unittest.TestCase):
+    def test_many_requests_at_once_are_counted_correctly(self):
+        engine = BlockingEngine()
+        app = create_app(ApiSettings(max_concurrent=1, max_waiting=3), engine)
+        data = encode_png(BLANK)
+        with TestClient(app) as client, ThreadPoolExecutor(10) as pool:
+            futures = [pool.submit(upload, client, data) for _ in range(10)]
+            self.assertTrue(engine.started.wait(5))
+            # Requests beyond the 4 places get 503 at once; the rest wait. Release the
+            # engine only once all of them have arrived, so no place is freed early.
+            deadline = time.monotonic() + 10
+            while sum(f.done() for f in futures) < 6 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            refused = [f.result() for f in futures if f.done()]
+            engine.release.set()
+            codes = sorted(f.result(20).status_code for f in futures)
+            self.assertEqual(app.state.active, 0)  # every place was given back
+        self.assertEqual(codes.count(200), 4)
+        self.assertEqual(codes.count(503), 6)
+        self.assertTrue(all(r.status_code == 503 for r in refused))
+
     def test_startup_fails_clearly_without_models(self):
         with tempfile.TemporaryDirectory() as folder:
             app = create_app(ApiSettings(models=Path(folder)))

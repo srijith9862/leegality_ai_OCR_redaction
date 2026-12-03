@@ -17,7 +17,6 @@ import argparse
 import itertools
 import json
 import time
-from pathlib import Path
 
 import cv2
 import numpy as np
@@ -25,6 +24,7 @@ import numpy as np
 from textrecognizer import OCREngine
 from textrecognizer.redaction import build_mask, count_areas
 from textrecognizer.views import VIEWS
+from training import ROOT
 from training.data.cord import Page, load_pages
 
 EXPAND_RATIOS = (0.0, 0.1, 0.2, 0.3, 0.4)
@@ -32,7 +32,7 @@ MIN_EXPAND = 2
 THRESHOLDS = (0.1, 0.05, 0.02)
 FULLY_COVERED = 0.995  # allows for rounding along slanted label edges
 UNTOUCHED = 0.10
-CACHE = Path("outputs/redaction_regions.npz")
+CACHE = ROOT / "outputs/redaction_regions.npz"
 
 
 def collect_regions(engine: OCREngine, pages: list[Page]) -> tuple[dict, dict[str, float]]:
@@ -132,7 +132,7 @@ def main() -> None:
             regions = {key: saved[key] for key in saved.files if key != "seconds"}
             seconds = json.loads(str(saved["seconds"]))
     else:
-        regions, seconds = collect_regions(OCREngine.from_pretrained("models"), pages)
+        regions, seconds = collect_regions(OCREngine.from_pretrained(ROOT / "models"), pages)
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(CACHE, seconds=json.dumps(seconds), **regions)
 
@@ -154,7 +154,7 @@ def main() -> None:
         "mean_seconds_per_page_for_each_check": {k: round(v, 3) for k, v in seconds.items()},
         "results": results,
     }
-    Path("reports/redaction_tuning.json").write_text(
+    (ROOT / "reports/redaction_tuning.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
     print(report["mean_seconds_per_page_for_each_check"])

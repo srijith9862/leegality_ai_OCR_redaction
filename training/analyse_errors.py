@@ -15,6 +15,7 @@ from pathlib import Path
 
 from rapidfuzz.distance import Levenshtein
 
+from training import ROOT
 from training.data.crops import Crop, has_punctuation
 from training.evaluate import TorchTextRecogniser, evaluation_sets, predict
 from training.export_onnx import load_recogniser
@@ -108,7 +109,7 @@ def main() -> None:
             dataset: analyse(crops, predict(recogniser, crops)) for dataset, crops in sets.items()
         }
     text = json.dumps({"split": "val", "models": report}, indent=2)
-    Path("reports/error_analysis_val.json").write_text(text + "\n", encoding="utf-8")
+    (ROOT / "reports/error_analysis_val.json").write_text(text + "\n", encoding="utf-8")
     print(text)
 
 

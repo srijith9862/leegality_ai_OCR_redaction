@@ -21,8 +21,8 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from textrecognizer import OCRResult, WordResult, encode_png  # noqa: E402
-from textrecognizer_cli import main as cli  # noqa: E402
+from textrecognizer import OCRResult, WordResult, encode_png
+from textrecognizer_cli import main as cli
 
 HAS_MODELS = all((ROOT / "models" / n).exists() for n in ("detector.onnx", "recogniser.onnx"))
 
@@ -55,9 +55,7 @@ class CliTests(unittest.TestCase):
         code, errors = self.run_with_result(result, "my.scan.png")
         self.assertEqual(code, 0)
         self.assertIn("check this", errors)
-        self.assertEqual(
-            self.files(), ["my.scan.png", "my.scan_redacted.png", "my.scan_text.json"]
-        )
+        self.assertEqual(self.files(), ["my.scan.png", "my.scan_redacted.png", "my.scan_text.json"])
         data = json.loads((self.folder / "my.scan_text.json").read_text(encoding="utf-8"))
         self.assertEqual(data, [{"word": "café", "bounding_box": [1, 2, 3, 4]}])
 
@@ -163,9 +161,7 @@ class CliTests(unittest.TestCase):
         self.assertIn(f"the existing file is read-only: {png_path}", errors)
         self.assertEqual(json_path.read_bytes(), b"old json")
         self.assertEqual(png_path.read_bytes(), b"old png")
-        self.assertEqual(
-            self.files(), ["image.png", "image_redacted.png", "image_text.json"]
-        )
+        self.assertEqual(self.files(), ["image.png", "image_redacted.png", "image_text.json"])
 
         png_path.chmod(stat.S_IREAD | stat.S_IWRITE)
         png_path.unlink()
@@ -265,9 +261,7 @@ class CliTests(unittest.TestCase):
         second = OCRResult([], np.full((8, 8, 3), 255, np.uint8))
         self.assertEqual(self.run_with_result(first, "image.png")[0], 0)
         self.assertEqual(self.run_with_result(second, "image.png")[0], 0)
-        self.assertEqual(
-            self.files(), ["image.png", "image_redacted.png", "image_text.json"]
-        )
+        self.assertEqual(self.files(), ["image.png", "image_redacted.png", "image_text.json"])
         data = json.loads((self.folder / "image_text.json").read_text(encoding="utf-8"))
         self.assertEqual(data, [])
 

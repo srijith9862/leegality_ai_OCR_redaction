@@ -13,7 +13,7 @@ import numpy as np
 import pyclipper
 
 from .config import DetectorConfig
-from .preprocessing import to_model_input
+from .preprocessing import input_layout, to_model_input
 from .runtime import RuntimeOptions, check_model_shapes, create_session
 from .types import Detection
 
@@ -55,8 +55,8 @@ class OnnxTextDetector:
             min(self.redaction_threshold, self.config.box_threshold),
             self.config.unclip_ratio,
         )
-        words = remove_padding(words, height, width)
-        loose = remove_padding(loose, height, width)
+        words = remove_padding(words, height, width, self.config.input_size)
+        loose = remove_padding(loose, height, width, self.config.input_size)
         # Always include the normal regions, so a lower threshold can only add to them.
         return Detection(words=words, redaction=np.concatenate([words, loose]))
 
@@ -119,17 +119,27 @@ def _expand(
     paths = offset.Execute(distance)
     if not paths:
         return None
-    return cv2.boundingRect(np.asarray(max(paths, key=len), dtype=np.int32))
+    left, top, width, height = cv2.boundingRect(np.asarray(max(paths, key=len), dtype=np.int32))
+    return int(left), int(top), int(width), int(height)
 
 
-def remove_padding(boxes: np.ndarray, height: int, width: int) -> np.ndarray:
-    """Convert fractions of the padded square input to fractions of the image."""
-    boxes = boxes.copy()
-    if height > width:
-        boxes[:, [0, 2]] = (boxes[:, [0, 2]] - 0.5) * height / width + 0.5
-    elif width > height:
-        boxes[:, [1, 3]] = (boxes[:, [1, 3]] - 0.5) * width / height + 0.5
-    return np.clip(boxes, 0, 1)
+def remove_padding(
+    boxes: np.ndarray, height: int, width: int, input_size: tuple[int, int] = (1024, 1024)
+) -> np.ndarray:
+    """Convert fractions of the padded model input to fractions of the image.
+
+    This reverses the exact resize and padding used for the input, including rounding.
+    Boxes that lie entirely in the padding are dropped.
+    """
+    top, left, new_height, new_width = input_layout(
+        height, width, input_size, symmetric_padding=True
+    )
+    input_height, input_width = input_size
+    boxes = boxes.astype(np.float64)  # a copy
+    boxes[:, [0, 2]] = (boxes[:, [0, 2]] * input_width - left) / new_width
+    boxes[:, [1, 3]] = (boxes[:, [1, 3]] * input_height - top) / new_height
+    boxes = np.clip(boxes, 0, 1)
+    return boxes[(boxes[:, 2] > boxes[:, 0]) & (boxes[:, 3] > boxes[:, 1])]
 
 
 def to_pixel_boxes(boxes: np.ndarray, height: int, width: int) -> np.ndarray:

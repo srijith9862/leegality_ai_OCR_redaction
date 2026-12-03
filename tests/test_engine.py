@@ -22,7 +22,7 @@ from PIL.PngImagePlugin import PngInfo
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from textrecognizer import (  # noqa: E402
+from textrecognizer import (
     EngineSettings,
     ImageError,
     ImageTooLargeError,
@@ -32,14 +32,20 @@ from textrecognizer import (  # noqa: E402
     decode_png,
     encode_png,
 )
-from textrecognizer.config import load_model_config  # noqa: E402
-from textrecognizer.detection import find_boxes, remove_padding, to_pixel_boxes  # noqa: E402
-from textrecognizer.engine import reading_order  # noqa: E402
-from textrecognizer.preprocessing import grayscale, scale, sharpen  # noqa: E402
-from textrecognizer.recognition import decode_ctc, join_text, split_wide_crop  # noqa: E402
-from textrecognizer.redaction import build_mask  # noqa: E402
-from textrecognizer.types import Detection  # noqa: E402
-from textrecognizer.views import VIEWS  # noqa: E402
+from textrecognizer.config import load_model_config
+from textrecognizer.detection import find_boxes, remove_padding, to_pixel_boxes
+from textrecognizer.engine import reading_order
+from textrecognizer.preprocessing import grayscale, scale, sharpen
+from textrecognizer.recognition import (
+    decode_ctc,
+    decode_ctc_with_positions,
+    join_by_position,
+    part_starts,
+    split_wide_crop,
+)
+from textrecognizer.redaction import build_mask
+from textrecognizer.types import Detection
+from textrecognizer.views import VIEWS
 
 EMPTY = np.zeros((0, 4))
 
@@ -95,7 +101,8 @@ class ImageTests(unittest.TestCase):
         self.assertEqual(image[0, :, 0].tolist(), [0, 128, 255])
 
     def test_invalid_truncated_and_non_png_files_are_rejected(self):
-        valid = png(Image.fromarray(np.random.default_rng(0).integers(0, 255, (64, 64, 3), np.uint8)))
+        pixels = np.random.default_rng(0).integers(0, 255, (64, 64, 3), np.uint8)
+        valid = png(Image.fromarray(pixels))
         jpeg = io.BytesIO()
         Image.new("RGB", (4, 4)).save(jpeg, format="JPEG")
         for data in (b"", b"not a png", valid[: len(valid) // 2], jpeg.getvalue()):
@@ -106,7 +113,9 @@ class ImageTests(unittest.TestCase):
         # The header claims a huge image, but there is no pixel data to decode.
         def chunk(kind: bytes, body: bytes) -> bytes:
             return (
-                struct.pack(">I", len(body)) + kind + body
+                struct.pack(">I", len(body))
+                + kind
+                + body
                 + struct.pack(">I", zlib.crc32(kind + body))
             )
 
@@ -115,6 +124,39 @@ class ImageTests(unittest.TestCase):
             data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IEND", b"")
             with self.subTest(side=side), self.assertRaises(ImageTooLargeError):
                 decode_png(data)
+
+    def test_damaged_files_only_ever_give_an_image_error(self):
+        # Random changes to a valid PNG must never crash with another kind of error.
+        rng = np.random.default_rng(7)
+        image = Image.fromarray(rng.integers(0, 255, (24, 32, 3), dtype=np.uint8))
+        valid = bytearray(png(image))
+        for trial in range(300):
+            data = bytearray(valid)
+            kind = trial % 3
+            if kind == 0:  # change a few bytes
+                for position in rng.integers(0, len(data), 1 + trial % 8):
+                    data[position] = int(rng.integers(0, 256))
+            elif kind == 1:  # cut the file short
+                data = data[: int(rng.integers(1, len(data)))]
+            else:  # insert random bytes
+                position = int(rng.integers(0, len(data)))
+                data[position:position] = rng.integers(0, 256, 16, dtype=np.uint8).tobytes()
+            with self.subTest(trial=trial):
+                try:
+                    decoded = decode_png(bytes(data))
+                except ImageError:
+                    continue
+                self.assertEqual(decoded.dtype, np.uint8)
+                self.assertEqual(decoded.ndim, 3)
+                self.assertEqual(decoded.shape[2], 3)
+
+    def test_16_bit_transparent_colour_becomes_white(self):
+        values = np.array([[0, 30000], [65535, 0]], dtype=np.uint16)
+        data = png(Image.fromarray(values), transparency=0)
+        decoded = decode_png(data)
+        self.assertEqual(decoded[0, 0].tolist(), [255, 255, 255])  # transparent
+        self.assertEqual(decoded[1, 0].tolist(), [255, 255, 255])  # real white
+        self.assertEqual(decoded[0, 1].tolist(), [117, 117, 117])
 
     def test_metadata_and_extra_data_are_not_kept(self):
         # Hidden text in the original file must not end up in the redacted copy.
@@ -196,22 +238,45 @@ class RecognitionTests(unittest.TestCase):
     def test_normal_crop_is_not_split(self):
         self.assertEqual(len(split_wide_crop(np.zeros((10, 80, 3)))[0]), 1)
 
-    def test_overlapping_text_is_joined(self):
-        # "X" stands for a character cut in half at the edge of a part.
-        self.assertEqual(join_text("abcdX", "Xdefgh", 0.5), "abcdefgh")
-        self.assertEqual(join_text("1234567X", "X4567890", 0.6), "1234567890")
-        self.assertEqual(join_text("abc", "", 0.5), "abc")
+    @staticmethod
+    def reading(text, xs, start, width=100):
+        """What a part starting at ``start`` reads: text and positions within the part."""
+        return text, [(x - start) / width for x in xs]
 
-    @unittest.expectedFailure
-    def test_known_limit_repeated_characters_in_the_overlap(self):
-        # A known limit, listed in the README: in a run of one character, any overlap
-        # length matches, so the joined text can gain or lose a character. Fixing this
-        # changes engine results. This test will pass once the join uses positions.
-        # "4111111111111111" in two parts that overlap by half. Each part reads 11
-        # characters, and after the cut characters are dropped, 4 of them overlap. The
-        # text match cannot tell 3 from 4, picks 3, and adds an extra "1", as the real
-        # model did with this number.
-        self.assertEqual(join_text("41111111111", "11111111111", 0.5), "4111111111111111")
+    def test_runs_of_one_character_keep_their_length(self):
+        # "411111111111111" (15 characters, one every 10 px) in two parts of 100 px that
+        # overlap by half. Matching text could not tell how many "1"s were shared.
+        xs = [5 + 10 * i for i in range(15)]
+        text = "4" + "1" * 14
+        left = self.reading(text[:10], xs[:10], 0)
+        right = self.reading(text[5:], xs[5:], 50)
+        self.assertEqual(join_by_position([left, right], [0, 50], 100), text)
+
+    def test_a_character_read_by_both_parts_is_kept_once(self):
+        # Each part places the character at the cut (75 px) slightly differently.
+        left = self.reading("0000000", [5, 15, 25, 35, 45, 55, 74], 0)
+        right = self.reading("00000", [76, 85, 95, 105, 115], 50)
+        self.assertEqual(join_by_position([left, right], [0, 50], 100), "0" * 11)
+
+    def test_close_but_different_characters_are_both_kept(self):
+        left = self.reading("abc7", [10, 30, 50, 73], 0)
+        right = self.reading("1de", [77, 95, 120], 50)
+        self.assertEqual(join_by_position([left, right], [0, 50], 100), "abc71de")
+
+    def test_part_starts_cover_the_crop(self):
+        starts, part_width = part_starts(10, 1005)
+        self.assertEqual(starts[0], 0)
+        self.assertEqual(starts[-1] + part_width, 1005)
+        self.assertEqual(part_starts(10, 80), ([0], 80))
+
+    def test_ctc_positions_are_run_centres(self):
+        # Classes: a = 0, blank = 1. Runs: a a _ _ a over 5 steps.
+        path = [0, 0, 1, 1, 0]
+        logits = np.full((1, 5, 2), -5.0, dtype=np.float32)
+        logits[0, np.arange(5), path] = 5.0
+        text, _, positions = decode_ctc_with_positions(logits, "a", blank=1)[0]
+        self.assertEqual(text, "aa")
+        np.testing.assert_allclose(positions, [0.2, 0.9])
 
 
 class DetectorTests(unittest.TestCase):
@@ -243,6 +308,20 @@ class DetectorTests(unittest.TestCase):
         self.assertEqual(len(detection.redaction), 3)  # the word, plus both loose regions
         np.testing.assert_array_equal(detection.redaction[0], detection.words[0])
 
+    def test_padding_is_removed_exactly_and_padding_only_boxes_are_dropped(self):
+        for height, width in ((3508, 2480), (100, 7000), (1000, 999)):
+            with self.subTest(size=(height, width)):
+                scale = 1024 / max(height, width)
+                inner_h, inner_w = int(height * scale), int(width * scale)
+                top = math.ceil((1024 - inner_h) / 2)
+                left = math.ceil((1024 - inner_w) / 2)
+                image_box = np.array([[left, top, left + inner_w, top + inner_h]]) / 1024
+                np.testing.assert_allclose(
+                    remove_padding(image_box, height, width), [[0, 0, 1, 1]], atol=1e-12
+                )
+        # A box entirely in the top padding of a wide image leaves nothing.
+        self.assertEqual(remove_padding(np.array([[0.1, 0.0, 0.9, 0.01]]), 100, 7000).shape, (0, 4))
+
     def test_box_mapping_error_from_padding_is_at_most_one_input_pixel(self):
         # Known limit: padding is removed as docTR does, assuming exact centring.
         for height, width in ((3508, 2480), (100, 7000), (1000, 999)):
@@ -268,9 +347,7 @@ class RedactionTests(unittest.TestCase):
         self.assertEqual((ys.min(), xs.min(), ys.max() + 1, xs.max() + 1), (36, 16, 64, 84))
 
     def test_mask_stays_inside_the_image(self):
-        mask = build_mask(
-            np.array([[0.0, 0.0, 1.0, 1.0]]), 10, 12, expand_ratio=1, min_expand=5
-        )
+        mask = build_mask(np.array([[0.0, 0.0, 1.0, 1.0]]), 10, 12, expand_ratio=1, min_expand=5)
         self.assertEqual(mask.shape, (10, 12))
         self.assertTrue(mask.all())
 
@@ -429,6 +506,44 @@ class EngineTests(unittest.TestCase):
             result = self.engine(detector, "x").process(image)
             self.assertEqual(result.redacted_image.min(), 255)
 
+    def test_large_pages_are_also_checked_in_tiles(self):
+        large = np.full((4000, 3000, 3), 255, np.uint8)
+        settings = RedactionSettings(views=())
+
+        def detector_runs(box_height, redaction=settings):
+            box = np.array([[0.1, 0.1, 0.2, 0.1 + box_height]])
+            detector = FakeDetector(Detection(box, box), NOTHING)
+            self.engine(detector, "x", redaction=redaction).process(large)
+            return len(detector.images)
+
+        # Normal check, 4 tiles before redaction, then the repeat check with 4 tiles.
+        self.assertEqual(detector_runs(0.002), 1 + 4 + 1 + 4)
+        self.assertEqual(detector_runs(0.02), 1 + 4 + 1 + 4)  # whatever the text size
+        off = RedactionSettings(views=(), tiles_above=None)
+        self.assertEqual(detector_runs(0.002, off), 2)
+        small = np.full((2000, 1500, 3), 255, np.uint8)
+        detector = FakeDetector(NOTHING)
+        self.engine(detector, redaction=settings).process(small)
+        self.assertEqual(len(detector.images), 2)
+
+    def test_tiny_images_skip_the_extra_views(self):
+        detector = FakeDetector(NOTHING)
+        views = RedactionSettings(views=("rotated", "padded"))
+        self.engine(detector, redaction=views).process(np.full((8, 8, 3), 255, np.uint8))
+        self.assertEqual(len(detector.images), 2)  # normal check and one repeat check
+
+    def test_margin_of_a_joined_block_is_capped(self):
+        # Ten word boxes 10 px tall, and one box joining a block 200 px tall.
+        words = [[0.0, i * 0.04, 0.2, i * 0.04 + 0.01] for i in range(10)]
+        block = [[0.5, 0.2, 0.9, 0.4]]
+        regions = np.array(words + block)
+        capped = build_mask(regions, 1000, 1000, expand_ratio=0.3, min_expand=2, margin_cap=3)
+        uncapped = build_mask(regions, 1000, 1000, expand_ratio=0.3, min_expand=2)
+        # Block margin: 30% of min(200, 3 x 10) = 9 px, instead of 30% of 200 = 60 px.
+        self.assertEqual(int(capped[200:400, 491:500].min()), 255)
+        self.assertEqual(int(capped[200:400, 480:490].max()), 0)
+        self.assertEqual(int(uncapped[200:400, 440:500].min()), 255)
+
     def test_reversed_and_read_only_arrays_work_with_extra_views(self):
         read_only = self.image.copy()
         read_only.setflags(write=False)
@@ -555,12 +670,17 @@ class ModelConfigTests(unittest.TestCase):
 class SeparationTests(unittest.TestCase):
     def test_engine_does_not_import_interfaces_or_training_packages(self):
         banned = (
-            "textrecognizer_cli", "textrecognizer_api", "fastapi",
-            "torch", "doctr", "pytesseract", "training",
+            "textrecognizer_cli",
+            "textrecognizer_api",
+            "fastapi",
+            "torch",
+            "doctr",
+            "pytesseract",
+            "training",
         )
         code = (
-            "import sys; sys.path.insert(0, r'%s'); import textrecognizer; "
-            "print([m for m in %r if m in sys.modules])" % (ROOT / "src", banned)
+            f"import sys; sys.path.insert(0, r'{ROOT / 'src'}'); import textrecognizer; "
+            f"print([m for m in {banned!r} if m in sys.modules])"
         )
         output = subprocess.run(
             [sys.executable, "-c", code], capture_output=True, text=True, check=True

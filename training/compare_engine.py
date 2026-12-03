@@ -19,11 +19,12 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from doctr.models import detection_predictor, recognition_predictor  # noqa: E402
+from doctr.models import detection_predictor, recognition_predictor
 
-from textrecognizer import OCREngine  # noqa: E402
-from textrecognizer.recognition import MAX_ASPECT_RATIO, extract_crop  # noqa: E402
-from training.data.cord import load_pages  # noqa: E402
+from textrecognizer import OCREngine
+from textrecognizer.recognition import MAX_ASPECT_RATIO, extract_crop
+from training import ROOT
+from training.data.cord import load_pages
 
 
 def iou_matrix(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -40,7 +41,7 @@ def main() -> None:
     parser.add_argument("--pages", type=int, default=20)
     args = parser.parse_args()
 
-    engine = OCREngine.from_pretrained("models")
+    engine = OCREngine.from_pretrained(ROOT / "models")
     doctr_detect = detection_predictor("fast_base", pretrained=True)
     doctr_read = recognition_predictor("crnn_mobilenet_v3_large", pretrained=True)
 
@@ -82,9 +83,7 @@ def main() -> None:
             totals["same_text_on_same_crops"] += want == got
             totals["same_text_on_wide_crops"] += wide and want == got
             if want != got:
-                different.append(
-                    {"page": page.page_id, "wide": wide, "doctr": want, "engine": got}
-                )
+                different.append({"page": page.page_id, "wide": wide, "doctr": want, "engine": got})
 
     report = {
         "validation_pages": args.pages,
@@ -94,7 +93,7 @@ def main() -> None:
         "different_text": different,
     }
     text = json.dumps(report, indent=2, ensure_ascii=True)
-    Path("reports/engine_vs_doctr.json").write_text(text + "\n", encoding="utf-8")
+    (ROOT / "reports/engine_vs_doctr.json").write_text(text + "\n", encoding="utf-8")
     print(text)
 
 

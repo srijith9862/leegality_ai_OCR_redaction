@@ -25,7 +25,8 @@ import numpy as np
 import torch
 
 from textrecognizer.config import RecogniserConfig
-from textrecognizer.recognition import OnnxTextRecogniser
+from textrecognizer.recognition import CtcTextRecogniser
+from training import ROOT
 from training.data.crops import Crop, load_cord, load_iiit
 from training.data.iiit5k import load_official
 from training.export_onnx import load_recogniser
@@ -39,10 +40,10 @@ from training.metrics import (
     recognition_metrics,
 )
 
-PREDICTIONS = Path("outputs")
+PREDICTIONS = ROOT / "outputs"
 
 
-class TorchTextRecogniser(OnnxTextRecogniser):
+class TorchTextRecogniser(CtcTextRecogniser):
     """The engine's recogniser, but running a PyTorch model.
 
     The input size, normalisation and character set come from the model itself, so
@@ -52,18 +53,18 @@ class TorchTextRecogniser(OnnxTextRecogniser):
     def __init__(self, model: torch.nn.Module, batch_size: int = 64) -> None:
         cfg = model.cfg
         vocab = cfg["vocab"]
-        self.config = RecogniserConfig(
-            path=Path("PyTorch model"),  # not used: _infer runs the model directly
+        config = RecogniserConfig(
+            path=Path("PyTorch model"),  # not used: the model runs directly
             input_size=tuple(int(size) for size in cfg["input_shape"][1:]),
             mean=np.asarray(cfg["mean"], dtype=np.float32),
             std=np.asarray(cfg["std"], dtype=np.float32),
             vocab=vocab,
             blank_index=len(vocab),
         )
-        self.batch_size = batch_size
         self.model = model
+        super().__init__(config, self._run_model, batch_size)
 
-    def _infer(self, pixels: np.ndarray) -> np.ndarray:
+    def _run_model(self, pixels: np.ndarray) -> np.ndarray:
         exportable, training = self.model.exportable, self.model.training
         self.model.eval()
         self.model.exportable = True  # return logits only
@@ -75,11 +76,11 @@ class TorchTextRecogniser(OnnxTextRecogniser):
             self.model.train(training)
 
 
-def predict(recogniser: OnnxTextRecogniser, crops: Sequence[Crop]) -> list[str]:
+def predict(recogniser: CtcTextRecogniser, crops: Sequence[Crop]) -> list[str]:
     return [text for text, _ in recogniser.read([crop.image for crop in crops])]
 
 
-def score(recogniser: OnnxTextRecogniser, crops: Sequence[Crop]) -> dict:
+def score(recogniser: CtcTextRecogniser, crops: Sequence[Crop]) -> dict:
     return recognition_metrics(
         [crop.label for crop in crops],
         predict(recogniser, crops),
@@ -131,9 +132,7 @@ def paired_difference(
     table = np.array(list(totals.values()))
     chosen = np.random.default_rng(seed).integers(0, len(table), (samples, len(table)))
     picked = table[chosen]
-    gains = (picked[..., 1].sum(axis=1) - picked[..., 0].sum(axis=1)) / picked[..., 2].sum(
-        axis=1
-    )
+    gains = (picked[..., 1].sum(axis=1) - picked[..., 0].sum(axis=1)) / picked[..., 2].sum(axis=1)
     return {
         "difference_points": round(100 * float(candidate.mean() - baseline.mean()), 2),
         "difference_95ci": [round(100 * float(v), 2) for v in np.percentile(gains, [2.5, 97.5])],
@@ -182,7 +181,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.split == "test" and not args.final_test:
         parser.error("the test sets are for the final run only; add --final-test to use them")
-    output = args.output or Path(f"reports/recognition_{args.split}.json")
+    output = args.output or ROOT / f"reports/recognition_{args.split}.json"
     if args.split == "test" and output.exists():
         parser.error(
             f"{output} already exists. The test sets are used once, so it is never "

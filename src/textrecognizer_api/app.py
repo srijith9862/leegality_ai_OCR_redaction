@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import anyio
 import cv2
@@ -29,6 +29,7 @@ from textrecognizer import (
     ImageTooLargeError,
     OCREngine,
     RuntimeOptions,
+    __version__,
     decode_png,
     encode_png,
 )
@@ -39,7 +40,6 @@ PROCESS_PATH = "/v1/process"
 REDACT_PATH = "/v1/redact"
 # Requests that run the engine, and so are admitted or refused before their upload.
 ENGINE_PATHS = {PROCESS_PATH, REDACT_PATH}
-VERSION = "1.3.0"
 # Multipart requests contain a little extra data around the file itself.
 MULTIPART_ALLOWANCE = 64 * 1024
 
@@ -129,8 +129,12 @@ class UploadGuardMiddleware:
             if getattr(state, "active", 0) >= limit:
                 headers = {"Retry-After": str(self.settings.retry_after_seconds)}
                 await self._reply(
-                    scope, receive, send_no_store, 503,
-                    "the server is busy; try again shortly", headers,
+                    scope,
+                    receive,
+                    send_no_store,
+                    503,
+                    "the server is busy; try again shortly",
+                    headers,
                 )
                 return
             state.active += 1  # processing or waiting; no await since the check
@@ -143,9 +147,7 @@ class UploadGuardMiddleware:
             nonlocal received, body_complete
             if body_complete:  # later messages only report a disconnect
                 return await receive()
-            wait = min(
-                self.settings.receive_timeout_seconds, deadline - anyio.current_time()
-            )
+            wait = min(self.settings.receive_timeout_seconds, deadline - anyio.current_time())
             message: Message | None = None
             with anyio.move_on_after(max(wait, 0)):
                 message = await receive()
@@ -193,7 +195,7 @@ def create_app(settings: ApiSettings | None = None, engine: OCREngine | None = N
     app = FastAPI(
         title="Text Recognizer",
         description="Read the text in a PNG and return a copy with the text removed.",
-        version=VERSION,
+        version=__version__,
         lifespan=lifespan,
     )
     app.add_middleware(UploadGuardMiddleware, settings=settings)
@@ -236,7 +238,7 @@ def create_app(settings: ApiSettings | None = None, engine: OCREngine | None = N
         except ImageError as error:
             raise HTTPException(400, str(error)) from error
 
-    errors = {
+    errors: dict[int | str, dict[str, Any]] = {
         400: {"model": ErrorResponse, "description": "Invalid PNG"},
         408: {"model": ErrorResponse, "description": "The upload stalled or took too long"},
         413: {"model": ErrorResponse, "description": "File or image dimensions too large"},
@@ -265,8 +267,10 @@ def create_app(settings: ApiSettings | None = None, engine: OCREngine | None = N
     @app.post(
         REDACT_PATH,
         response_class=Response,
-        responses={200: {"content": {"image/png": {}}, "description": "The redacted PNG"}}
-        | errors,
+        responses={
+            200: {"content": {"image/png": {}}, "description": "The redacted PNG"},
+            **errors,
+        },
     )
     async def redact(
         request: Request,

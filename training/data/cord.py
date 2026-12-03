@@ -16,14 +16,15 @@ import json
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 import pyarrow.parquet as pq
 from doctr.datasets import VOCABS
 from PIL import Image
 
-RAW = Path("data/raw/cord")
+from training import ROOT
+
+RAW = ROOT / "data/raw/cord"
 FILES = {
     "train": "train-00000-of-00004-b4aaeceff1d90ecb.parquet",
     "val": "validation-00000-of-00001-cc3c5779fe22e8ca.parquet",
@@ -76,7 +77,7 @@ def load_pages(split: str) -> Iterator[Page]:
 
 
 def main() -> None:
-    manifests = Path("reports/manifests")
+    manifests = ROOT / "reports/manifests"
     manifests.mkdir(parents=True, exist_ok=True)
     report: dict[str, object] = {
         "source": "naver-clova-ix/cord-v2",
@@ -124,7 +125,7 @@ def main() -> None:
     cross_split = [p for p in duplicates if len({x.split("/")[0] for x in p}) > 1]
     report["exact_duplicate_groups"] = len(duplicates)
     report["exact_duplicates_across_splits"] = cross_split
-    Path("reports/cord_data.json").write_text(
+    (ROOT / "reports/cord_data.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=True) + "\n", encoding="utf-8"
     )
     print(json.dumps(report, indent=2, ensure_ascii=True))
