@@ -6,8 +6,8 @@ FastAPI service.
 
 ![The sample invoice before and after redaction](docs/before_after.png)
 
-*This is a made-up sample. All 27 words were read correctly and removed. Redaction also
-removed a small part of the table line under "Qty".*
+*This is a made-up sample, redacted by version 1.4. All 27 words were read correctly and
+removed. Inpainting left a dark smudge where "Qty" met the table line below it.*
 
 > **Redaction is not guaranteed to be complete.** In a visual check of 20 validation
 > pages, 3 still showed parts of letters or words, with **no warnings**. A person must
@@ -275,7 +275,7 @@ This creates two files beside the image, replacing any existing files with these
 
 ```json
 [{"word": "Sample", "bounding_box": [75, 77, 120, 250]},
- {"word": "Invoice", "bounding_box": [76, 273, 113, 440]}]
+ {"word": "Invoice", "bounding_box": [76, 273, 112, 440]}]
 ```
 
 Boxes use whole pixels in this order: `top, left, bottom, right`. Bottom and right are
