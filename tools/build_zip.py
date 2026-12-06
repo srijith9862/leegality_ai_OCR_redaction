@@ -36,6 +36,7 @@ EXTRA_FILES = (
 # One folder for each mode (see src/textrecognizer/modes.py), each with a config.json.
 MODE_FOLDERS = ("models", "models/iiit5k_recogniser", "models/iiit5k_both")
 SKIPPED = {".gitignore", ".gitattributes"}  # only needed for Git
+SKIPPED_FOLDERS = (".github/",)  # CI settings, only used on GitHub
 EXECUTABLE = {"textrecognizer"}
 REQUIRED = {
     "README.md",
@@ -92,6 +93,7 @@ def collect_files() -> list[str]:
     if git("status", "--porcelain").strip():
         raise SystemExit("commit your changes before building the ZIP")
     tracked = set(git("ls-files", "-z").split("\0")) - {""} - SKIPPED
+    tracked = {name for name in tracked if not name.startswith(SKIPPED_FOLDERS)}
     files = sorted(tracked | set(EXTRA_FILES))
 
     missing = sorted(name for name in REQUIRED | set(files) if not (ROOT / name).is_file())

@@ -13,219 +13,6 @@ removed. Inpainting left a dark smudge where "Qty" met the table line below it.*
 > pages, 3 still showed parts of letters or words, with **no warnings**. A person must
 > check sensitive documents before they are shared.
 
-## Results
-
-Settings and models were chosen using validation data. The code was then frozen
-(`v0.9-frozen`) before the full test sets were used **once**. No settings were changed
-because of the test results. Any later fixes are listed in
-[the change log](docs/changes_after_freeze.md).
-
-**The final test results below are for the engine up to version 1.3.** Version 1.4
-changed how very wide words are read and how very large pages are redacted, plus some
-smaller accuracy fixes. Those changes were checked on validation data and synthetic
-images only, because the test sets are used once. See
-[Version 1.4 changes](#version-14-changes). Version 1.5 adds two optional
-[modes](#modes) with other models; the default models are unchanged.
-
-### Reading words (final test)
-
-| Model | Training data | CORD exact match | CORD amounts | IIIT-5K\* | IIIT-5K unseen prefixes\* |
-|---|---|---:|---:|---:|---:|
-| A | Pretrained; not trained further | 93.72% | 94.08% | **82.63%** | **72.45%** |
-| B | IIIT-5K with its original labels | 88.50% | 87.68% | 79.80% | 67.63% |
-| **C (used)** | Filtered IIIT-5K + CORD receipts | **95.46%** | **95.52%** | 81.97% | 71.60% |
-
-\* Ignores letter case and punctuation. These results cover all 3,000 test crops, and
-the 933 whose filename prefix is not in the official training split.
-
-"CORD amounts" are words whose label is a whole price or quantity: a number with
-thousands groups, such as `45,500`, or with two decimals, such as `12.00`, optionally
-after a currency sign (`$`, `Rp`, `IDR` and others). There are 625 in the test set. The
-simple pattern in `training/metrics.py` misses some prices written with other
-characters, such as `@28,000`, and includes values such as `0.00`.
-
-More results for C, using exact text unless stated otherwise:
-
-| Test set | Exact match (95% interval) | Precision\*\* | Recall\*\* | Mean edit distance | Character error rate |
-|---|---:|---:|---:|---:|---:|
-| CORD, 2,356 words | 95.46% (94.15-96.59) | 98.86% | 98.83% | 0.060 | 1.25% |
-| IIIT-5K, 3,000 words | 71.80% (68.93-74.44) | 90.76% | 91.07% | 0.584 | 11.47% |
-
-\*\* Character precision and recall, after matching each prediction to its label.
-IIIT-5K labels leave out visible punctuation, so exact-text results can mark correct
-punctuation as an error. Spaces are ignored because the model cannot produce them.
-
-A and C's CORD intervals overlap (A: 92.15-95.24%), but each of those intervals describes
-one model on its own. Comparing the two models on the same words is fairer. On
-validation, C read 1.42 points more CORD words correctly than A (95% interval 0.55 to
-2.33 points): 42 words only C got right, and 11 only A got right. C's checkpoint was
-chosen on that same validation data, so this gain may be slightly too high. Per-word
-test predictions were not saved, and the test sets are not used again, so there is no
-paired test result. These results do not prove that the difference would appear on
-other data.
-
-### Full pages (100 CORD test receipts)
-
-| Measure | Precision | Recall | F1 |
-|---|---:|---:|---:|
-| Finding words (IoU of at least 0.5) | 83.90% | 96.65% | 89.82% |
-| Finding words **and** reading the exact text | 78.59% | 90.53% | 84.14% |
-
-| Redaction | Result |
-|---|---:|
-| Labelled words not fully covered by the final mask | 14 of 2,356 (0.59%) |
-| Labelled words less than 10% covered (included above) | 3 |
-| Pages with at least one word not fully covered | 9 of 100 |
-| Mean page area masked | 13.8% |
-| Pages with a warning | **0** |
-
-Only words the engine reports count as predictions. Detected regions that are read as
-empty are still redacted, but are left out of precision. CORD does not label all
-visible text. This can make precision look too low, and the redaction results cannot
-show missed text that has no label. "Fully covered" means at
-least 99.5% of the labelled area was masked. It does not prove that the image has no
-visible text. See the [redaction review](reports/redaction_review.md).
-
-### CPU speed
-
-Tested on a laptop with an Intel Core i7-1165G7 (4 cores) and 16 GB of memory, using 4
-threads. Results are from 20 samples, after 3 warm-up runs. Times vary between computers.
-
-| Part | PyTorch, median | ONNX, median | ONNX, 95th percentile |
-|---|---:|---:|---:|
-| Detector, one image | 1,305 ms | **1,151 ms** | 1,219 ms |
-| Recogniser, 32 words | 70 ms | **44 ms** | 52 ms |
-| Full page: read, redact and check | Not measured | **5.16 s** | 7.52 s |
-
-- **Threads:** the median full-page time was 9.60 s with 1 thread, 6.93 s with 2 and
-  5.16 s with 4. The engine uses up to 4 threads by default. The thread count limits
-  ONNX Runtime only. OpenCV, used for redaction, chooses its own thread count, so the
-  1-thread time is not strictly single-threaded.
-- **Throughput:** 0.18 full pages per second, with 4 threads.
-- **Load time and memory:** models load in about 0.2 s. Peak memory was about 1.2 GB for
-  the engine, including the benchmark's validation images. These results are for the
-  ONNX engine.
-- **PyTorch timings** for the recogniser use A's weights. C has the same architecture,
-  so its speed is the same.
-- **Model sizes:** the detector is 42.3 MB and the recogniser is 18.1 MB.
-- **INT8 was not used.** With 4 threads, dynamic INT8 was only 4% faster for the
-  recogniser (42.0 ms compared with 43.9 ms). With 1 or 2 threads it was about 20%
-  faster (67.7 ms compared with 85.1 ms, and 37.3 ms compared with 46.7 ms). It lowered
-  validation exact match by 0.32 percentage points on CORD and 0.50 on IIIT-5K, so it
-  failed the accuracy rule (no more than a 0.30-point drop) at every thread count, and
-  the speed rule (at least 15% faster) at the default 4 threads.
-
-- **OpenVINO (version 1.4).** The table above is for ONNX Runtime. In a separate test on
-  5 validation pages with 4 threads, OpenVINO took 993 ms per detector run instead of
-  1,410 ms, and 52.6 ms instead of 62.8 ms for 32 words, with near-identical outputs.
-  It is used when installed; `RuntimeOptions(backend="onnxruntime")` turns it off. Its
-  throughput mode was slower than its latency mode, which is the one used.
-
-Redaction uses most of the full-page time. The detector runs three times to find text
-for redaction, then at least once more to check the result. Detailed results are in
-[`reports/`](reports/).
-
-## Version 1.4 changes
-
-Version 1.4 includes fixes that change the engine's results. They were checked on the
-100 CORD validation pages and on synthetic images, not on the test sets. Full details
-are in the [change log](docs/changes_after_freeze.md#version-14-changes-that-alter-results).
-
-- **Long numbers:** very wide words are joined by character position. Synthetic long
-  numbers read exactly rose from 37 to 49 of 51 on a held-out set.
-- **Large pages:** pages longer than 2048 pixels are also checked in tiles. On the 15
-  large validation pages, words not fully covered fell from 1 to 0, but those pages
-  took about twice as long.
-- **Smaller fixes:** exact removal of the detector's padding, no boxes from the padding
-  alone, smaller margins for boxes that join a block of text, and white for transparent
-  16-bit PNG pixels.
-- **Faster CPU inference:** OpenVINO runs the models when installed (it is in the
-  requirements). On the test laptop the detector ran about 30% faster, with identical
-  validation results.
-
-Smaller docTR detectors, LaMa inpainting, PP-OCR recognisers and OnnxTR were also
-tested on validation data and not adopted; the change log gives the numbers.
-
-On the 100 validation pages, version 1.4 left 2 labelled words not fully covered,
-compared with 3 for version 1.3. Detection precision rose from 86.46% to 86.57%, and
-recall stayed at 96.43%. Exact-text recall moved from 91.90% to 91.86% (one word).
-
-## Modes
-
-Version 1.5 can run with three sets of models. The default stays the best one.
-
-| Mode | Detector | Recogniser |
-|---|---|---|
-| `default` | docTR's pretrained detector | C: trained on filtered IIIT-5K and CORD |
-| `iiit5k-recogniser` | docTR's pretrained detector | B: trained on IIIT-5K only |
-| `iiit5k-both` | Detector trained on IIIT-5K word images | B |
-
-All three were run as the complete engine on validation data only. The 100 CORD
-validation pages measure full pages. The 200 IIIT-5K validation word images were each
-given to the engine as a whole image.
-
-| Mode | CORD: words found and read exactly (F1) | CORD: words found (F1) | CORD: mean page masked | CORD: pages with a warning | IIIT-5K images: read exactly | IIIT-5K images: word fully redacted |
-|---|---:|---:|---:|---:|---:|---:|
-| **`default`** | **86.91%** | 91.24% | **12.61%** | **3** | 2.0% | 5.5% |
-| `iiit5k-recogniser` | 83.25% | **92.17%** | **12.61%** | **3** | 1.5% | 5.5% |
-| `iiit5k-both` | 44.15% | 49.24% | 97.66% | 99 | **18.0%** | **94.0%** |
-
-- **`default` is the best for documents**, so it remains the default. B reads more
-  words wrongly on receipts, because it learned to drop punctuation (see
-  [Key decisions](#key-decisions)).
-- **`iiit5k-both` is only for single cut-out words.** The pretrained detector finds
-  almost no words when one word fills the whole image (4.57% on the IIIT-5K test
-  images, in a one-time final run), and the IIIT-5K detector finds 89.17%. But on pages
-  it splits each word into several boxes and masks almost the whole page, with a
-  warning on 99 of 100 pages. Its reading score is still low, because a word split into
-  pieces is rarely joined back exactly.
-- All three leave the same 2 labelled CORD words not fully covered. Median times, with 6
-  pages processed at once, were 28 s, 28 s and 41 s per page; they are only useful for
-  comparing the modes.
-- Results are in [`reports/modes_val.json`](reports/modes_val.json). The IIIT-5K
-  detector's training log and word-image results are in
-  `reports/training_detector.json` and `reports/detector_crops_*.json`.
-
-Choose a mode with `--mode` in the [command-line tool](#use-the-command-line-tool) or
-the [API](#use-the-api), with the `TEXTRECOGNIZER_MODE` environment variable, or in the
-[library](#use-the-library). Each mode is a folder inside `models/` with its own
-`config.json`; shared model files are not copied. `--models models/iiit5k_both` also
-works. The mode models are in the submission ZIP. Like the default models, they are not
-in Git; recreate them with `python -m training.export_modes`.
-
-## Key decisions
-
-1. **Filter the IIIT-5K labels.** The dataset's labels leave out visible punctuation:
-   for example, `$12.00` is labelled `1200`. B learned to drop punctuation. On
-   validation, it removed all punctuation from 10.6% of CORD labels that included it,
-   compared with 1.8% for A. C leaves out IIIT-5K training crops where A saw
-   punctuation. No labels are changed. The filter may miss some bad labels or remove
-   some good ones.
-2. **Do not choose a model by IIIT-5K exact match.** On validation, this would have
-   picked **B** (84.0%, compared with 79.5% for A and 80.5% for C), the worst model for
-   receipts. The selection rule was committed before training. It ignores IIIT-5K case
-   and punctuation, limits losses on receipts and amounts, and requires the mean of
-   IIIT-5K and receipt scores to beat A by at least 0.5 points (95.985). C's selected
-   checkpoint scored 96.195, but only 5 of its 15 checkpoints cleared that bar, and the
-   one chosen was picked on the same validation data. IIIT-5K validation is close to
-   its ceiling (A and C both scored 95.0% on 200 crops, where one crop is 0.5 points),
-   so the gain comes from receipts. `training.evaluate` now records the rule's decision
-   in `reports/recognition_val.json`.
-3. **Use case-sensitive labels.** IIIT-5K's usual labels are all uppercase, but its
-   character labels keep the original case. Apart from case, they match for all 5,000
-   images.
-4. **Redact detected text even if it cannot be read.** On validation, larger masks
-   helped most. Lowering the detection threshold made almost no difference. Rotated and
-   padded copies of the page help find sideways and edge text, but take extra time.
-5. **Include all detector steps in the ONNX model.** docTR's usual export stops before
-   pooling and sigmoid. Both are included here. ONNX and PyTorch found identical boxes
-   on 12 validation pages, and read the same text from 400 validation crops.
-6. **Follow the written box order in the brief.** Boxes use `top, left, bottom, right`.
-   The brief's second example, `[20, 10, 15, 125]`, has its bottom above its top, so it
-   does not match the written order.
-
-See the [architecture guide](docs/architecture.md) for more details.
-
 ## Set up
 
 Tested with **Python 3.14.6 on Windows 11**. Python 3.12 or later should be supported,
@@ -451,6 +238,49 @@ Grayscale, scaling and sharpening are available, but off by default. The
 [architecture guide](docs/architecture.md#optional-preprocessing) explains how to use
 them and add other steps.
 
+## Modes
+
+Version 1.5 can run with three sets of models. The default stays the best one.
+
+| Mode | Detector | Recogniser |
+|---|---|---|
+| `default` | docTR's pretrained detector | C: trained on filtered IIIT-5K and CORD |
+| `iiit5k-recogniser` | docTR's pretrained detector | B: trained on IIIT-5K only |
+| `iiit5k-both` | Detector trained on IIIT-5K word images | B |
+
+All three were run as the complete engine on validation data only. The 100 CORD
+validation pages measure full pages. The 200 IIIT-5K validation word images were each
+given to the engine as a whole image.
+
+| Mode | CORD: words found and read exactly (F1) | CORD: words found (F1) | CORD: mean page masked | CORD: pages with a warning | IIIT-5K images: read exactly | IIIT-5K images: word fully redacted |
+|---|---:|---:|---:|---:|---:|---:|
+| **`default`** | **86.91%** | 91.24% | **12.61%** | **3** | 2.0% | 5.5% |
+| `iiit5k-recogniser` | 83.25% | **92.17%** | **12.61%** | **3** | 1.5% | 5.5% |
+| `iiit5k-both` | 44.15% | 49.24% | 97.66% | 99 | **18.0%** | **94.0%** |
+
+- **`default` is the best for documents**, so it remains the default. B reads more
+  words wrongly on receipts, because it learned to drop punctuation (see
+  [Key decisions](#key-decisions)).
+- **`iiit5k-both` is only for single cut-out words.** The pretrained detector finds
+  almost no words when one word fills the whole image (4.57% on the IIIT-5K test
+  images, in a one-time final run), and the IIIT-5K detector finds 89.17%. But on pages
+  it splits each word into several boxes and masks almost the whole page, with a
+  warning on 99 of 100 pages. Its reading score is still low, because a word split into
+  pieces is rarely joined back exactly.
+- All three leave the same 2 labelled CORD words not fully covered. Median times, with 6
+  pages processed at once, were 28 s, 28 s and 41 s per page; they are only useful for
+  comparing the modes.
+- Results are in [`reports/modes_val.json`](reports/modes_val.json). The IIIT-5K
+  detector's training log and word-image results are in
+  `reports/training_detector.json` and `reports/detector_crops_*.json`.
+
+Choose a mode with `--mode` in the [command-line tool](#use-the-command-line-tool) or
+the [API](#use-the-api), with the `TEXTRECOGNIZER_MODE` environment variable, or in the
+[library](#use-the-library). Each mode is a folder inside `models/` with its own
+`config.json`; shared model files are not copied. `--models models/iiit5k_both` also
+works. The mode models are in the submission ZIP. Like the default models, they are not
+in Git; recreate them with `python -m training.export_modes`.
+
 ## Test
 
 ```powershell
@@ -461,9 +291,180 @@ On Linux or macOS, use `./.venv/bin/python` instead. With the smaller installati
 tests that need extra packages are skipped.
 
 The project also uses `ruff check .`, `ruff format --check .` and `mypy` (settings are
-in `pyproject.toml`). The GitHub Actions workflow in `.github/workflows/ci.yml` runs
+in `pyproject.toml`). In the project's GitHub repository, a GitHub Actions workflow runs
 them, the tests on Linux and Windows with Python 3.12 and 3.14, and the launchers. It
-downloads the models from a release of the repository, because they are not in Git.
+downloads the models from a release of the repository, because they are not in Git. The
+workflow is not included in the submission ZIP.
+
+## Results
+
+Settings and models were chosen using validation data. The code was then frozen
+(`v0.9-frozen`) before the full test sets were used **once**. No settings were changed
+because of the test results. Any later fixes are listed in
+[the change log](docs/changes_after_freeze.md).
+
+**The final test results below are for the engine up to version 1.3.** Version 1.4
+changed how very wide words are read and how very large pages are redacted, plus some
+smaller accuracy fixes. Those changes were checked on validation data and synthetic
+images only, because the test sets are used once. See
+[Version 1.4 changes](#version-14-changes). Version 1.5 adds two optional
+[modes](#modes) with other models; the default models are unchanged.
+
+### Reading words (final test)
+
+| Model | Training data | CORD exact match | CORD amounts | IIIT-5K\* | IIIT-5K unseen prefixes\* |
+|---|---|---:|---:|---:|---:|
+| A | Pretrained; not trained further | 93.72% | 94.08% | **82.63%** | **72.45%** |
+| B | IIIT-5K with its original labels | 88.50% | 87.68% | 79.80% | 67.63% |
+| **C (used)** | Filtered IIIT-5K + CORD receipts | **95.46%** | **95.52%** | 81.97% | 71.60% |
+
+\* Ignores letter case and punctuation. These results cover all 3,000 test crops, and
+the 933 whose filename prefix is not in the official training split.
+
+"CORD amounts" are words whose label is a whole price or quantity: a number with
+thousands groups, such as `45,500`, or with two decimals, such as `12.00`, optionally
+after a currency sign (`$`, `Rp`, `IDR` and others). There are 625 in the test set. The
+simple pattern in `training/metrics.py` misses some prices written with other
+characters, such as `@28,000`, and includes values such as `0.00`.
+
+More results for C, using exact text unless stated otherwise:
+
+| Test set | Exact match (95% interval) | Precision\*\* | Recall\*\* | Mean edit distance | Character error rate |
+|---|---:|---:|---:|---:|---:|
+| CORD, 2,356 words | 95.46% (94.15-96.59) | 98.86% | 98.83% | 0.060 | 1.25% |
+| IIIT-5K, 3,000 words | 71.80% (68.93-74.44) | 90.76% | 91.07% | 0.584 | 11.47% |
+
+\*\* Character precision and recall, after matching each prediction to its label.
+IIIT-5K labels leave out visible punctuation, so exact-text results can mark correct
+punctuation as an error. Spaces are ignored because the model cannot produce them.
+
+A and C's CORD intervals overlap (A: 92.15-95.24%), but each of those intervals describes
+one model on its own. Comparing the two models on the same words is fairer. On
+validation, C read 1.42 points more CORD words correctly than A (95% interval 0.55 to
+2.33 points): 42 words only C got right, and 11 only A got right. C's checkpoint was
+chosen on that same validation data, so this gain may be slightly too high. Per-word
+test predictions were not saved, and the test sets are not used again, so there is no
+paired test result. These results do not prove that the difference would appear on
+other data.
+
+### Full pages (100 CORD test receipts)
+
+| Measure | Precision | Recall | F1 |
+|---|---:|---:|---:|
+| Finding words (IoU of at least 0.5) | 83.90% | 96.65% | 89.82% |
+| Finding words **and** reading the exact text | 78.59% | 90.53% | 84.14% |
+
+| Redaction | Result |
+|---|---:|
+| Labelled words not fully covered by the final mask | 14 of 2,356 (0.59%) |
+| Labelled words less than 10% covered (included above) | 3 |
+| Pages with at least one word not fully covered | 9 of 100 |
+| Mean page area masked | 13.8% |
+| Pages with a warning | **0** |
+
+Only words the engine reports count as predictions. Detected regions that are read as
+empty are still redacted, but are left out of precision. CORD does not label all
+visible text. This can make precision look too low, and the redaction results cannot
+show missed text that has no label. "Fully covered" means at
+least 99.5% of the labelled area was masked. It does not prove that the image has no
+visible text. See the [redaction review](reports/redaction_review.md).
+
+### CPU speed
+
+Tested on a laptop with an Intel Core i7-1165G7 (4 cores) and 16 GB of memory, using 4
+threads. Results are from 20 samples, after 3 warm-up runs. Times vary between computers.
+
+| Part | PyTorch, median | ONNX, median | ONNX, 95th percentile |
+|---|---:|---:|---:|
+| Detector, one image | 1,305 ms | **1,151 ms** | 1,219 ms |
+| Recogniser, 32 words | 70 ms | **44 ms** | 52 ms |
+| Full page: read, redact and check | Not measured | **5.16 s** | 7.52 s |
+
+- **Threads:** the median full-page time was 9.60 s with 1 thread, 6.93 s with 2 and
+  5.16 s with 4. The engine uses up to 4 threads by default. The thread count limits
+  ONNX Runtime only. OpenCV, used for redaction, chooses its own thread count, so the
+  1-thread time is not strictly single-threaded.
+- **Throughput:** 0.18 full pages per second, with 4 threads.
+- **Load time and memory:** models load in about 0.2 s. Peak memory was about 1.2 GB for
+  the engine, including the benchmark's validation images. These results are for the
+  ONNX engine.
+- **PyTorch timings** for the recogniser use A's weights. C has the same architecture,
+  so its speed is the same.
+- **Model sizes:** the detector is 42.3 MB and the recogniser is 18.1 MB.
+- **INT8 was not used.** With 4 threads, dynamic INT8 was only 4% faster for the
+  recogniser (42.0 ms compared with 43.9 ms). With 1 or 2 threads it was about 20%
+  faster (67.7 ms compared with 85.1 ms, and 37.3 ms compared with 46.7 ms). It lowered
+  validation exact match by 0.32 percentage points on CORD and 0.50 on IIIT-5K, so it
+  failed the accuracy rule (no more than a 0.30-point drop) at every thread count, and
+  the speed rule (at least 15% faster) at the default 4 threads.
+
+- **OpenVINO (version 1.4).** The table above is for ONNX Runtime. In a separate test on
+  5 validation pages with 4 threads, OpenVINO took 993 ms per detector run instead of
+  1,410 ms, and 52.6 ms instead of 62.8 ms for 32 words, with near-identical outputs.
+  It is used when installed; `RuntimeOptions(backend="onnxruntime")` turns it off. Its
+  throughput mode was slower than its latency mode, which is the one used.
+
+Redaction uses most of the full-page time. The detector runs three times to find text
+for redaction, then at least once more to check the result. Detailed results are in
+[`reports/`](reports/).
+
+## Version 1.4 changes
+
+Version 1.4 includes fixes that change the engine's results. They were checked on the
+100 CORD validation pages and on synthetic images, not on the test sets. Full details
+are in the [change log](docs/changes_after_freeze.md#version-14-changes-that-alter-results).
+
+- **Long numbers:** very wide words are joined by character position. Synthetic long
+  numbers read exactly rose from 37 to 49 of 51 on a held-out set.
+- **Large pages:** pages longer than 2048 pixels are also checked in tiles. On the 15
+  large validation pages, words not fully covered fell from 1 to 0, but those pages
+  took about twice as long.
+- **Smaller fixes:** exact removal of the detector's padding, no boxes from the padding
+  alone, smaller margins for boxes that join a block of text, and white for transparent
+  16-bit PNG pixels.
+- **Faster CPU inference:** OpenVINO runs the models when installed (it is in the
+  requirements). On the test laptop the detector ran about 30% faster, with identical
+  validation results.
+
+Smaller docTR detectors, LaMa inpainting, PP-OCR recognisers and OnnxTR were also
+tested on validation data and not adopted; the change log gives the numbers.
+
+On the 100 validation pages, version 1.4 left 2 labelled words not fully covered,
+compared with 3 for version 1.3. Detection precision rose from 86.46% to 86.57%, and
+recall stayed at 96.43%. Exact-text recall moved from 91.90% to 91.86% (one word).
+
+## Key decisions
+
+1. **Filter the IIIT-5K labels.** The dataset's labels leave out visible punctuation:
+   for example, `$12.00` is labelled `1200`. B learned to drop punctuation. On
+   validation, it removed all punctuation from 10.6% of CORD labels that included it,
+   compared with 1.8% for A. C leaves out IIIT-5K training crops where A saw
+   punctuation. No labels are changed. The filter may miss some bad labels or remove
+   some good ones.
+2. **Do not choose a model by IIIT-5K exact match.** On validation, this would have
+   picked **B** (84.0%, compared with 79.5% for A and 80.5% for C), the worst model for
+   receipts. The selection rule was committed before training. It ignores IIIT-5K case
+   and punctuation, limits losses on receipts and amounts, and requires the mean of
+   IIIT-5K and receipt scores to beat A by at least 0.5 points (95.985). C's selected
+   checkpoint scored 96.195, but only 5 of its 15 checkpoints cleared that bar, and the
+   one chosen was picked on the same validation data. IIIT-5K validation is close to
+   its ceiling (A and C both scored 95.0% on 200 crops, where one crop is 0.5 points),
+   so the gain comes from receipts. `training.evaluate` now records the rule's decision
+   in `reports/recognition_val.json`.
+3. **Use case-sensitive labels.** IIIT-5K's usual labels are all uppercase, but its
+   character labels keep the original case. Apart from case, they match for all 5,000
+   images.
+4. **Redact detected text even if it cannot be read.** On validation, larger masks
+   helped most. Lowering the detection threshold made almost no difference. Rotated and
+   padded copies of the page help find sideways and edge text, but take extra time.
+5. **Include all detector steps in the ONNX model.** docTR's usual export stops before
+   pooling and sigmoid. Both are included here. ONNX and PyTorch found identical boxes
+   on 12 validation pages, and read the same text from 400 validation crops.
+6. **Follow the written box order in the brief.** Boxes use `top, left, bottom, right`.
+   The brief's second example, `[20, 10, 15, 125]`, has its bottom above its top, so it
+   does not match the written order.
+
+See the [architecture guide](docs/architecture.md) for more details.
 
 ## Train and reproduce the results
 

@@ -122,6 +122,7 @@ class BuildTests(unittest.TestCase):
         files["checkpoints/C.pt"] = b"checkpoint"
         files["samples/invoice.png"] = png_with_text()
         files[".gitignore"] = b"models/**/*.onnx\ncheckpoints/\ndist/\n"
+        files[".github/workflows/ci.yml"] = b"name: CI\n"
         digest = {name: hashlib.sha256(files[name]).hexdigest() for name in files}
         config = {
             "detector": {"file": "detector.onnx", "sha256": digest["models/detector.onnx"]},
@@ -188,6 +189,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("checkpoints/C.pt", names)
         self.assertIn("models/detector.onnx", names)
         self.assertNotIn(".gitignore", names)
+        self.assertFalse([name for name in names if name.startswith(".github/")])
         top = build_zip.TOP_FOLDER
         self.assertEqual(archive.read(f"{top}/textrecognizer"), b"#!/bin/sh\necho hi\n")
         self.assertEqual(archive.read(f"{top}/textrecognizer.cmd"), b"@echo off\r\necho hi\r\n")
