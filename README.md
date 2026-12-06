@@ -24,7 +24,8 @@ because of the test results. Any later fixes are listed in
 changed how very wide words are read and how very large pages are redacted, plus some
 smaller accuracy fixes. Those changes were checked on validation data and synthetic
 images only, because the test sets are used once. See
-[Version 1.4 changes](#version-14-changes).
+[Version 1.4 changes](#version-14-changes). Version 1.5 adds two optional
+[modes](#modes) with other models; the default models are unchanged.
 
 ### Reading words (final test)
 
@@ -148,6 +149,49 @@ tested on validation data and not adopted; the change log gives the numbers.
 On the 100 validation pages, version 1.4 left 2 labelled words not fully covered,
 compared with 3 for version 1.3. Detection precision rose from 86.46% to 86.57%, and
 recall stayed at 96.43%. Exact-text recall moved from 91.90% to 91.86% (one word).
+
+## Modes
+
+Version 1.5 can run with three sets of models. The default stays the best one.
+
+| Mode | Detector | Recogniser |
+|---|---|---|
+| `default` | docTR's pretrained detector | C: trained on filtered IIIT-5K and CORD |
+| `iiit5k-recogniser` | docTR's pretrained detector | B: trained on IIIT-5K only |
+| `iiit5k-both` | Detector trained on IIIT-5K word images | B |
+
+All three were run as the complete engine on validation data only. The 100 CORD
+validation pages measure full pages. The 200 IIIT-5K validation word images were each
+given to the engine as a whole image.
+
+| Mode | CORD: words found and read exactly (F1) | CORD: words found (F1) | CORD: mean page masked | CORD: pages with a warning | IIIT-5K images: read exactly | IIIT-5K images: word fully redacted |
+|---|---:|---:|---:|---:|---:|---:|
+| **`default`** | **86.91%** | 91.24% | **12.61%** | **3** | 2.0% | 5.5% |
+| `iiit5k-recogniser` | 83.25% | **92.17%** | **12.61%** | **3** | 1.5% | 5.5% |
+| `iiit5k-both` | 44.15% | 49.24% | 97.66% | 99 | **18.0%** | **94.0%** |
+
+- **`default` is the best for documents**, so it remains the default. B reads more
+  words wrongly on receipts, because it learned to drop punctuation (see
+  [Key decisions](#key-decisions)).
+- **`iiit5k-both` is only for single cut-out words.** The pretrained detector finds
+  almost no words when one word fills the whole image (4.57% on the IIIT-5K test
+  images, in a one-time final run), and the IIIT-5K detector finds 89.17%. But on pages
+  it splits each word into several boxes and masks almost the whole page, with a
+  warning on 99 of 100 pages. Its reading score is still low, because a word split into
+  pieces is rarely joined back exactly.
+- All three leave the same 2 labelled CORD words not fully covered. Median times, with 6
+  pages processed at once, were 28 s, 28 s and 41 s per page; they are only useful for
+  comparing the modes.
+- Results are in [`reports/modes_val.json`](reports/modes_val.json). The IIIT-5K
+  detector's training log and word-image results are in
+  `reports/training_detector.json` and `reports/detector_crops_*.json`.
+
+Choose a mode with `--mode` in the [command-line tool](#use-the-command-line-tool) or
+the [API](#use-the-api), with the `TEXTRECOGNIZER_MODE` environment variable, or in the
+[library](#use-the-library). Each mode is a folder inside `models/` with its own
+`config.json`; shared model files are not copied. `--models models/iiit5k_both` also
+works. The mode models are in the submission ZIP. Like the default models, they are not
+in Git; recreate them with `python -m training.export_modes`.
 
 ## Key decisions
 
@@ -295,6 +339,23 @@ code is that of the first failure.
 Use `--models FOLDER`, or set `TEXTRECOGNIZER_MODELS`, to load models from another
 folder. The folder must contain both ONNX models and their matching `config.json`.
 
+Use `--mode iiit5k-recogniser` or `--mode iiit5k-both`, or set `TEXTRECOGNIZER_MODE`, to
+use another [mode](#modes):
+
+```powershell
+.\.venv\Scripts\textrecognizer.exe samples\invoice.png --mode iiit5k-both
+```
+
+`--workers N` processes N images at the same time, each in its own process, sharing the
+CPU threads between them. Results are printed in the same order as without it.
+
+**More workers were not faster on the test laptop** (4 cores). Eight copies of the
+sample invoice took 176 s with 1 worker, 202 s with 2, 231 s with 4 and 269 s with 8. A
+repeat with 1 worker then took 324 s, so the laptop's speed changed more than the
+differences between these runs, probably because it was hot. Keep the default of 1 on a
+computer like this. More workers may help on a computer with more cores and memory, but
+that was not measured.
+
 ## Use the API
 
 Start the server, after the editable install described in [Set up](#set-up). `-P` stops
@@ -345,7 +406,10 @@ of about 1.7 GB in both cases. An A4 page scanned at 300 dpi is about 8.7 millio
 pixels.
 
 Use `--host` and `--port` to change the address, or set `TEXTRECOGNIZER_MODELS` to use
-another model folder. **The API has no authentication.** By default it only accepts
+another model folder. `--mode` (or `TEXTRECOGNIZER_MODE`) chooses a [mode](#modes).
+`--workers N` starts N server processes, each with its own models and queue, so N images
+are processed at once; `TEXTRECOGNIZER_THREADS` sets each one's CPU threads. Each
+process needs about 1.2 GB of memory or more. **The API has no authentication.** By default it only accepts
 connections from the same computer, and only requests addressed to `127.0.0.1` or
 `localhost`, which blocks web pages that try to reach it through DNS rebinding. Add
 authentication, HTTPS and rate limits before making it available to others.
@@ -372,6 +436,10 @@ for item in result.words:
 print(result.warnings)
 Path("redacted.png").write_bytes(encode_png(result.redacted_image))
 ```
+
+To use a [mode](#modes), load its folder:
+`OCREngine.from_pretrained(mode_directory(Path("models"), "iiit5k-both"))`, with
+`mode_directory` from `textrecognizer.modes`.
 
 ONNX Runtime can be tuned with `RuntimeOptions`, for example
 `EngineSettings(runtime=RuntimeOptions(memory_arena=False))`. Turning off the memory
@@ -430,7 +498,12 @@ python -m training.tune_redaction
 python -m training.compare_redaction
 python -m training.benchmark --samples 20
 
-# 5. After all choices are final, use the test sets
+# 5. Version 1.5 modes: train the IIIT-5K detector, export both modes, compare them
+python -m training.train_detector train
+python -m training.export_modes
+python -m training.compare_modes --workers 6 --threads 1
+
+# 6. After all choices are final, use the test sets
 python -m training.evaluate --split test --final-test --model B=checkpoints/B.pt --model C=checkpoints/C.pt
 python -m training.evaluate_pipeline --split test --final-test
 ```
@@ -447,6 +520,10 @@ validation. B stopped early. C ran all 1,500 updates; `reports/training_C.json` 
 has been fixed in `training/train.py`, but the saved log was left as it was produced.
 The settings, training history and selected updates are in `reports/training_B.json`
 and `reports/training_C.json`.
+
+The IIIT-5K detector (version 1.5) was trained with early stopping on validation word
+images; its checkpoint is not included. `python -m training.train_detector check-crops`
+scores it on IIIT-5K word images. The mode comparison took 84 minutes with 6 processes.
 
 ## Limitations
 
@@ -502,7 +579,7 @@ src/textrecognizer/         reusable engine
 src/textrecognizer_cli/     command-line tool
 src/textrecognizer_api/     FastAPI service
 training/                   data checks, training, evaluation, export and benchmarks
-models/                     ONNX models and their settings
+models/                     ONNX models and their settings; one subfolder per extra mode
 checkpoints/                selected PyTorch checkpoint
 reports/                    results, training logs and lists of files in each split
 tests/                      automated tests

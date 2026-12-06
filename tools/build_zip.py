@@ -26,7 +26,15 @@ TOP_FOLDER = "textrecognizer-submission"
 OUTPUT = ROOT / "dist" / f"{TOP_FOLDER}.zip"
 
 # These are not in Git because they are large and can be created again.
-EXTRA_FILES = ("models/detector.onnx", "models/recogniser.onnx", "checkpoints/C.pt")
+EXTRA_FILES = (
+    "models/detector.onnx",
+    "models/recogniser.onnx",
+    "checkpoints/C.pt",
+    "models/iiit5k_recogniser/recogniser.onnx",
+    "models/iiit5k_both/detector.onnx",
+)
+# One folder for each mode (see src/textrecognizer/modes.py), each with a config.json.
+MODE_FOLDERS = ("models", "models/iiit5k_recogniser", "models/iiit5k_both")
 SKIPPED = {".gitignore", ".gitattributes"}  # only needed for Git
 EXECUTABLE = {"textrecognizer"}
 REQUIRED = {
@@ -35,7 +43,7 @@ REQUIRED = {
     "requirements-inference.txt",
     "textrecognizer",
     "textrecognizer.cmd",
-    "models/config.json",
+    *(f"{folder}/config.json" for folder in MODE_FOLDERS),
     "samples/invoice.png",
     "licenses/docTR-LICENSE.txt",
     *EXTRA_FILES,
@@ -97,12 +105,17 @@ def collect_files() -> list[str]:
 
 
 def check_models() -> None:
-    """Check the models and the selected checkpoint against config.json."""
+    """Check every mode's models, and the selected checkpoint, against config.json."""
+    expected: dict[Path, str] = {}
+    for folder in MODE_FOLDERS:
+        config = json.loads((ROOT / folder / "config.json").read_text(encoding="utf-8"))
+        for part in ("detector", "recogniser"):
+            path = (ROOT / folder / config[part]["file"]).resolve()
+            name = path.relative_to(ROOT.resolve()).as_posix()
+            if name not in EXTRA_FILES:
+                raise SystemExit(f"{folder}/config.json uses {name}, which is not included")
+            expected[path] = config[part]["sha256"]
     config = json.loads((ROOT / "models/config.json").read_text(encoding="utf-8"))
-    expected = {
-        ROOT / "models" / config[part]["file"]: config[part]["sha256"]
-        for part in ("detector", "recogniser")
-    }
     checkpoint = ROOT / "checkpoints" / config["recogniser"]["weights"]
     if checkpoint.relative_to(ROOT).as_posix() not in EXTRA_FILES:
         raise SystemExit(f"the included recogniser was not exported from {EXTRA_FILES[2]}")

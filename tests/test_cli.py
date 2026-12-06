@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from textrecognizer import OCRResult, WordResult, encode_png
+from textrecognizer.runtime import threads_per_worker
 from textrecognizer_cli import main as cli
 
 HAS_MODELS = all((ROOT / "models" / n).exists() for n in ("detector.onnx", "recogniser.onnx"))
@@ -199,6 +200,33 @@ class CliTests(unittest.TestCase):
         self.assertIn("model file not found", errors)
         self.assertIn(str(self.folder / "x"), errors)
 
+    def test_mode_chooses_a_folder_inside_the_models_folder(self):
+        image = self.folder / "image.png"
+        image.write_bytes(encode_png(np.full((8, 8, 3), 255, np.uint8)))
+        models = self.folder / "models"
+        result = OCRResult([], np.full((8, 8, 3), 255, np.uint8))
+        with mock.patch.object(cli.OCREngine, "from_pretrained") as load:
+            load.return_value.process.return_value = result
+            self.assertEqual(self.run_cli(image, "--models", str(models))[0], 0)
+            self.assertEqual(
+                self.run_cli(image, "--models", str(models), "--mode", "iiit5k-both")[0], 0
+            )
+            with mock.patch.dict(os.environ, {"TEXTRECOGNIZER_MODE": "iiit5k-recogniser"}):
+                self.assertEqual(self.run_cli(image, "--models", str(models))[0], 0)
+        folders = [call.args[0] for call in load.call_args_list]
+        self.assertEqual(folders, [models, models / "iiit5k_both", models / "iiit5k_recogniser"])
+
+    def test_unknown_mode_is_refused(self):
+        image = self.folder / "image.png"
+        image.write_bytes(encode_png(np.full((8, 8, 3), 255, np.uint8)))
+        with self.assertRaises(SystemExit) as stop, contextlib.redirect_stderr(io.StringIO()):
+            cli.main([str(image), "--mode", "nope"])
+        self.assertEqual(stop.exception.code, 2)
+        with mock.patch.dict(os.environ, {"TEXTRECOGNIZER_MODE": "nope"}):
+            code, errors = self.run_cli(image)
+        self.assertEqual(code, 1)
+        self.assertIn("unknown mode 'nope'", errors)
+
     def test_several_images_load_the_models_once_and_continue_after_a_failure(self):
         blank = encode_png(np.full((8, 8, 3), 255, np.uint8))
         for name in ("a.png", "c.png"):
@@ -342,6 +370,46 @@ class CliTests(unittest.TestCase):
         with Image.open(self.folder / "page_redacted.png") as redacted:
             self.assertEqual(redacted.size, page.size)
             self.assertGreater(int(np.asarray(redacted).min()), 200)  # no dark text is left
+
+    @unittest.skipUnless(HAS_MODELS, "the ONNX models are not in models/")
+    def test_workers_give_the_same_results_in_the_same_order(self):
+        sample = (ROOT / "samples" / "invoice.png").read_bytes()
+        paths = []
+        for name in ("a", "b", "c"):
+            path = self.folder / name / "invoice.png"
+            path.parent.mkdir()
+            path.write_bytes(sample)
+            paths.append(path)
+        self.assertEqual(self.run_cli(paths[0])[0], 0)
+        expected = (paths[0].parent / "invoice_text.json").read_bytes()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            code = cli.main(
+                [*map(str, paths[1:]), str(self.folder / "missing.png"), "--workers", "3"]
+            )
+        self.assertEqual(code, 2)
+        saved = [line.split(" ", 1)[1] for line in output.getvalue().splitlines()]
+        self.assertEqual(saved[::2], [str(path.parent / "invoice_text.json") for path in paths[1:]])
+        for path in paths[1:]:
+            self.assertEqual((path.parent / "invoice_text.json").read_bytes(), expected)
+
+    def test_workers_report_a_model_error_once(self):
+        blank = encode_png(np.full((8, 8, 3), 255, np.uint8))
+        images = []
+        for name in ("a.png", "b.png"):
+            (self.folder / name).write_bytes(blank)
+            images.append(self.folder / name)
+        code, errors = self.run_cli(*images, "--models", self.folder / "none", "--workers", "2")
+        self.assertEqual(code, 1)
+        self.assertEqual(errors.count("model file not found"), 1)
+        self.assertEqual(self.files(), ["a.png", "b.png"])
+
+    def test_workers_must_be_at_least_one(self):
+        self.assertEqual(self.run_cli(self.folder / "a.png", "--workers", "0")[0], 2)
+
+    def test_threads_are_shared_between_workers(self):
+        with mock.patch("os.cpu_count", return_value=8):
+            self.assertEqual([threads_per_worker(n) for n in (1, 2, 3, 8, 16)], [4, 4, 2, 1, 1])
 
 
 if __name__ == "__main__":

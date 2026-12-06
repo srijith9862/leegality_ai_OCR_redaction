@@ -119,3 +119,27 @@ padding colour and border) take about 3 ms per page, so neither was worth the ch
 | OnnxTR (docTR on ONNX Runtime) | Reading only: 0.88 against 0.99 seconds per page with ONNX Runtime; this engine with OpenVINO is faster than both | Not adopted: it would replace tested code for no gain over OpenVINO |
 | uv | `uv.lock` pins the same versions as `requirements.txt`, with hashes; an install from it passed the tests | **Adopted**, alongside pip |
 
+
+## Version 1.5: optional modes and worker processes
+
+The default models and results are unchanged. Everything below used validation data
+only; the IIIT-5K test word images were used once, for the IIIT-5K detector's final
+check (`reports/detector_crops_test.json`).
+
+- **Two optional modes**, chosen with `--mode` or `TEXTRECOGNIZER_MODE`:
+  `iiit5k-recogniser` (pretrained detector with B) and `iiit5k-both` (a detector
+  trained on IIIT-5K word images, with B). The comparison is in the README's
+  [Modes](../README.md#modes) section and `reports/modes_val.json`. The default mode
+  scored best on the CORD validation pages (86.91% F1 for words found and read exactly,
+  against 83.25% and 44.15%), so it stays the default.
+- **The IIIT-5K detector** was trained from docTR's pretrained detector, with early
+  stopping on validation word images. On the IIIT-5K test word images it found 89.17%
+  of words, against 4.57% for the pretrained detector, but with about 8 boxes per word.
+  On CORD pages it masked 97.66% of each page on average, so it is not the default.
+- **Worker processes:** `--workers N` in the CLI and the API runs N processes, each with
+  its own models, and shares the CPU threads between them (`threads_per_worker`).
+  On the 4-core test laptop it was not faster: 8 copies of the sample invoice took
+  176 s with 1 worker and 269 s with 8, and a repeat with 1 worker took 324 s, so these
+  timings are unreliable. The default stays 1.
+- `training/evaluate_pipeline.py` was split into functions that score one page, so the
+  mode comparison can score pages in parallel. Its report format did not change.

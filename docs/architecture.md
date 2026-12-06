@@ -57,13 +57,18 @@ region that would have been found in the original.
 | `redaction.py` | Creates masks, inpaints them and checks for remaining text |
 | `runtime.py` | Loads each model once from its checked bytes, with OpenVINO (used when installed) or ONNX Runtime, and checks its input and output sizes against `config.json`. `RuntimeOptions` sets the backend, threads, idle spinning and memory arena |
 | `config.py` | Loads model settings and stores engine and redaction settings |
+| `modes.py` | Names the three model sets (`default`, `iiit5k-recogniser`, `iiit5k-both`) and maps each to its folder inside `models/` |
 | `types.py` | Defines results and expected errors |
 
 ## Main decisions
 
 **Detection and recognition are separate.** IIIT-5K contains cropped words, not pages
 with word locations, so it cannot train a page detector. A pretrained `fast_base` finds
-the words, and a fine-tuned `crnn_mobilenet_v3_large` reads them.
+the words, and a fine-tuned `crnn_mobilenet_v3_large` reads them. The `iiit5k-both`
+mode tests this: its detector was fine-tuned on IIIT-5K crops (each crop alone, with
+the word's box as the target). It boxes words in crops far better than the pretrained
+detector, but on receipts it masks almost the whole page. It is kept as an option, not
+as the default.
 
 **The detector export includes pooling and sigmoid.** docTR's usual ONNX export stops
 before these steps. Including them gives the runtime the same probability map that

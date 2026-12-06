@@ -24,7 +24,7 @@ from scipy.optimize import linear_sum_assignment
 
 from textrecognizer import OCREngine
 from training import ROOT
-from training.data.cord import load_pages
+from training.data.cord import Page, load_pages
 from training.metrics import normalise
 from training.tune_redaction import FULLY_COVERED, UNTOUCHED, word_coverage
 
@@ -92,43 +92,65 @@ def main() -> None:
             "replaced. Move it first only if a new final run is really intended."
         )
 
-    engine = OCREngine.from_pretrained(args.models)
-    labelled = predicted = found = read = page_count = pages_with_warning = 0
-    coverage: list[np.ndarray] = []
-    masked: list[float] = []
-    seconds: list[float] = []
-    for page in itertools.islice(load_pages(args.split), args.pages):
-        started = time.perf_counter()
-        result = engine.process(page.image)
-        seconds.append(time.perf_counter() - started)
-        page_count += 1
-        pages_with_warning += bool(result.warnings)
+    report = evaluate(OCREngine.from_pretrained(args.models), args.split, args.pages)
+    if report is None:
+        parser.error("no labelled pages were found")
+    text = json.dumps(report, indent=2)
+    output.write_text(text + "\n", encoding="utf-8")
+    print(text)
 
-        height, width = page.image.shape[:2]
-        # Use the same clipped labels for detection and redaction.
-        words = [
-            word
-            for word in page.words
-            if min(word.box[2], height) > max(word.box[0], 0)
-            and min(word.box[3], width) > max(word.box[1], 0)
-        ]
-        label_boxes = np.array([word.box for word in words]).reshape(-1, 4)
-        label_boxes = np.clip(label_boxes, 0, [height, width, height, width])
-        predicted_boxes = np.array([word.bounding_box for word in result.words]).reshape(-1, 4)
-        matches = match_boxes(label_boxes, predicted_boxes)
-        labelled += len(words)
-        predicted += len(result.words)
-        found += len(matches)
-        read += sum(normalise(words[i].text) == normalise(result.words[j].word) for i, j in matches)
-        coverage.append(word_coverage(page, result.redaction_mask))
-        masked.append(float((result.redaction_mask > 0).mean()))
 
+def score_page(engine: OCREngine, page: Page) -> dict:
+    """Score one page. Pages can be scored in any order, or by several processes."""
+    started = time.perf_counter()
+    result = engine.process(page.image)
+    seconds = time.perf_counter() - started
+    height, width = page.image.shape[:2]
+    # Use the same clipped labels for detection and redaction.
+    words = [
+        word
+        for word in page.words
+        if min(word.box[2], height) > max(word.box[0], 0)
+        and min(word.box[3], width) > max(word.box[1], 0)
+    ]
+    label_boxes = np.array([word.box for word in words]).reshape(-1, 4)
+    label_boxes = np.clip(label_boxes, 0, [height, width, height, width])
+    predicted_boxes = np.array([word.bounding_box for word in result.words]).reshape(-1, 4)
+    matches = match_boxes(label_boxes, predicted_boxes)
+    return {
+        "labelled": len(words),
+        "predicted": len(result.words),
+        "found": len(matches),
+        "read": sum(
+            normalise(words[i].text) == normalise(result.words[j].word) for i, j in matches
+        ),
+        "warning": bool(result.warnings),
+        "coverage": word_coverage(page, result.redaction_mask).tolist(),
+        "masked": float((result.redaction_mask > 0).mean()),
+        "seconds": seconds,
+    }
+
+
+def evaluate(engine: OCREngine, split: str, pages: int | None = None) -> dict | None:
+    """Score the engine on CORD pages. Returns None if no labelled words were found."""
+    scores = [score_page(engine, page) for page in itertools.islice(load_pages(split), pages)]
+    return summarise(split, scores)
+
+
+def summarise(split: str, scores: list[dict]) -> dict | None:
+    """Combine page scores. Returns None if no labelled words were found."""
+    coverage = [np.array(score["coverage"]) for score in scores]
     covered = np.concatenate(coverage) if coverage else np.zeros(0)
     if not len(covered):
-        parser.error("no labelled pages were found")
-    report = {
-        "split": args.split,
-        "pages": page_count,
+        return None
+    labelled, predicted, found, read = (
+        sum(score[key] for score in scores) for key in ("labelled", "predicted", "found", "read")
+    )
+    masked = [score["masked"] for score in scores]
+    seconds = [score["seconds"] for score in scores]
+    return {
+        "split": split,
+        "pages": len(scores),
         "labelled_words": labelled,
         "engine_words": predicted,
         "iou_threshold": IOU_THRESHOLD,
@@ -147,7 +169,7 @@ def main() -> None:
             ),
             "mean_page_masked_percent": round(100 * float(np.mean(masked)), 2),
             "max_page_masked_percent": round(100 * float(np.max(masked)), 2),
-            "pages_with_warning": pages_with_warning,
+            "pages_with_warning": sum(score["warning"] for score in scores),
         },
         "seconds_per_page": {
             "p50": round(float(np.percentile(seconds, 50)), 3),
@@ -158,9 +180,6 @@ def main() -> None:
             "redaction coverage cannot show missed text that has no label."
         ),
     }
-    text = json.dumps(report, indent=2)
-    output.write_text(text + "\n", encoding="utf-8")
-    print(text)
 
 
 if __name__ == "__main__":

@@ -35,6 +35,11 @@ def default_threads() -> int:
     return min(4, os.cpu_count() or 1)
 
 
+def threads_per_worker(workers: int) -> int:
+    """Share the CPU between worker processes: up to 4 threads each, and at least 1."""
+    return max(1, min(4, (os.cpu_count() or 1) // workers))
+
+
 @dataclass(frozen=True)
 class RuntimeOptions:
     """How the models are run.

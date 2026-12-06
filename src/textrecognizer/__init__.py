@@ -7,7 +7,7 @@ Example:
     result = engine.process(decode_png(png_bytes))
 """
 
-__version__ = "1.4.0"  # the only place the version is set
+__version__ = "1.5.0"  # the only place the version is set
 
 from .config import EngineSettings, RedactionSettings
 from .engine import OCREngine

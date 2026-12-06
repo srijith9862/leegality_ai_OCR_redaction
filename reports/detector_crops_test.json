@@ -1,0 +1,35 @@
+{
+  "split": "test",
+  "pretrained": {
+    "crops": 3000,
+    "words_found_iou_0_5_percent": 4.57,
+    "boxes_predicted": 2333,
+    "precision_percent": 5.87,
+    "mean_best_iou": 0.054,
+    "crops_with_no_box": 2383,
+    "unseen_prefixes": {
+      "crops": 933,
+      "words_found_iou_0_5_percent": 5.25,
+      "boxes_predicted": 921,
+      "precision_percent": 5.32,
+      "mean_best_iou": 0.064,
+      "crops_with_no_box": 697
+    }
+  },
+  "iiit5k_crops": {
+    "crops": 3000,
+    "words_found_iou_0_5_percent": 89.17,
+    "boxes_predicted": 24703,
+    "precision_percent": 10.83,
+    "mean_best_iou": 0.721,
+    "crops_with_no_box": 19,
+    "unseen_prefixes": {
+      "crops": 933,
+      "words_found_iou_0_5_percent": 90.25,
+      "boxes_predicted": 8158,
+      "precision_percent": 10.32,
+      "mean_best_iou": 0.741,
+      "crops_with_no_box": 8
+    }
+  }
+}

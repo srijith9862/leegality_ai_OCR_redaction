@@ -1,0 +1,53 @@
+{
+  "detector": {
+    "architecture": "fast_base",
+    "file": "../detector.onnx",
+    "sha256": "5df042a48c79e9e392e3770f8670ee51190dc9d0b173fad79ca12a35ac10dc21",
+    "input_size": [
+      1024,
+      1024
+    ],
+    "mean": [
+      0.798,
+      0.785,
+      0.772
+    ],
+    "std": [
+      0.264,
+      0.2749,
+      0.287
+    ],
+    "keep_aspect_ratio": true,
+    "symmetric_padding": true,
+    "output": "probability after pooling and sigmoid",
+    "binary_threshold": 0.1,
+    "box_threshold": 0.1,
+    "unclip_ratio": 1.0
+  },
+  "recogniser": {
+    "architecture": "crnn_mobilenet_v3_large",
+    "weights": "B.pt",
+    "weights_sha256": "4f0bba99754f6f527694f873d2ca697b186beb61582e88ceeb494639e861eb6c",
+    "file": "recogniser.onnx",
+    "sha256": "1b84851f9b67f2c24f33c1622ca494ec9e0bd805bfaaffe12ff89b52aafc3c70",
+    "input_size": [
+      32,
+      128
+    ],
+    "mean": [
+      0.694,
+      0.695,
+      0.693
+    ],
+    "std": [
+      0.299,
+      0.296,
+      0.301
+    ],
+    "keep_aspect_ratio": true,
+    "symmetric_padding": false,
+    "vocab": "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~°£€¥¢฿àâéèêëîïôùûüçÀÂÉÈÊËÎÏÔÙÛÜÇ",
+    "ctc_blank_index": 126
+  },
+  "opset": 18
+}

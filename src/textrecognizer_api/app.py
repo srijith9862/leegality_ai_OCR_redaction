@@ -33,6 +33,7 @@ from textrecognizer import (
     decode_png,
     encode_png,
 )
+from textrecognizer.modes import DEFAULT_MODE, mode_directory
 from textrecognizer.runtime import default_threads
 
 DEFAULT_MODELS = Path(__file__).resolve().parents[2] / "models"
@@ -48,9 +49,21 @@ def _models_from_environment() -> Path:
     return Path(os.environ.get("TEXTRECOGNIZER_MODELS") or DEFAULT_MODELS)
 
 
+def _mode_from_environment() -> str:
+    return os.environ.get("TEXTRECOGNIZER_MODE") or DEFAULT_MODE
+
+
+def _threads_from_environment() -> int | None:
+    value = os.environ.get("TEXTRECOGNIZER_THREADS")
+    return int(value) if value else None
+
+
 @dataclass(frozen=True)
 class ApiSettings:
     models: Path = field(default_factory=_models_from_environment)
+    mode: str = field(default_factory=_mode_from_environment)  # see textrecognizer.modes
+    # CPU threads for the engine and OpenCV; None uses up to 4.
+    threads: int | None = field(default_factory=_threads_from_environment)
     max_upload_bytes: int = 20 * 1024 * 1024
     # About 25 megapixels: an A4 page scanned at 300 dpi is about 8.7. Larger images
     # take much longer, and the API processes one image at a time.
@@ -180,12 +193,13 @@ def create_app(settings: ApiSettings | None = None, engine: OCREngine | None = N
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # OpenCV (used for redaction) otherwise picks its own thread count. Match the
         # engine's, so CPU use is predictable. This setting is process-wide.
-        cv2.setNumThreads(default_threads())
+        threads = settings.threads or default_threads()
+        cv2.setNumThreads(threads)
         # Threads do not busy-wait between requests, which saves CPU while idle.
         app.state.engine = engine or await to_thread.run_sync(
             OCREngine.from_pretrained,
-            settings.models,
-            EngineSettings(runtime=RuntimeOptions(idle_spinning=False)),
+            mode_directory(settings.models, settings.mode),
+            EngineSettings(runtime=RuntimeOptions(threads=threads, idle_spinning=False)),
         )
         app.state.limiter = CapacityLimiter(settings.max_concurrent)
         app.state.active = 0  # requests being processed or waiting

@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import logging
+import os
 import sys
 import tempfile
 import threading
@@ -194,6 +195,34 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(start.build_settings("127.0.0.1").allowed_hosts, start.LOCAL_HOSTS)
         self.assertIsNone(start.build_settings("0.0.0.0").allowed_hosts)
         self.assertTrue(any(m.cls.__name__ == "TrustedHostMiddleware" for m in app.user_middleware))
+        self.assertEqual(start.build_settings("127.0.0.1").mode, "default")
+        self.assertEqual(start.build_settings("127.0.0.1", "iiit5k-both").mode, "iiit5k-both")
+        with mock.patch.dict(os.environ, {"TEXTRECOGNIZER_MODE": "iiit5k-recogniser"}):
+            self.assertEqual(start.build_settings("127.0.0.1").mode, "iiit5k-recogniser")
+
+    def test_workers_start_separate_processes_with_shared_threads(self):
+        from textrecognizer_api import __main__ as start
+
+        with (
+            mock.patch.object(start.uvicorn, "run") as run,
+            mock.patch.dict(os.environ, {}, clear=False),
+            mock.patch("os.cpu_count", return_value=8),
+        ):
+            os.environ.pop("TEXTRECOGNIZER_THREADS", None)
+            start.main(["--workers", "2", "--mode", "iiit5k-both"])
+            self.assertEqual(run.call_args.args[0], "textrecognizer_api.__main__:create_worker_app")
+            self.assertEqual(run.call_args.kwargs["workers"], 2)
+            self.assertTrue(run.call_args.kwargs["factory"])
+            self.assertEqual(os.environ["TEXTRECOGNIZER_THREADS"], "4")
+            settings = start.build_settings(os.environ[start.HOST_VARIABLE])
+            self.assertEqual(settings.mode, "iiit5k-both")
+            self.assertEqual(settings.threads, 4)
+            self.assertEqual(settings.allowed_hosts, start.LOCAL_HOSTS)
+
+    def test_startup_fails_clearly_with_an_unknown_mode(self):
+        app = create_app(ApiSettings(mode="nope"))
+        with self.assertRaisesRegex(ModelError, "unknown mode 'nope'"), TestClient(app):
+            pass
 
 
 class RawAsgiTests(unittest.TestCase):

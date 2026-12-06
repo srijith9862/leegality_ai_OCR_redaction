@@ -121,7 +121,7 @@ class BuildTests(unittest.TestCase):
         files["models/recogniser.onnx"] = b"recogniser"
         files["checkpoints/C.pt"] = b"checkpoint"
         files["samples/invoice.png"] = png_with_text()
-        files[".gitignore"] = b"models/*.onnx\ncheckpoints/\ndist/\n"
+        files[".gitignore"] = b"models/**/*.onnx\ncheckpoints/\ndist/\n"
         digest = {name: hashlib.sha256(files[name]).hexdigest() for name in files}
         config = {
             "detector": {"file": "detector.onnx", "sha256": digest["models/detector.onnx"]},
@@ -133,6 +133,27 @@ class BuildTests(unittest.TestCase):
             },
         }
         files["models/config.json"] = json.dumps(config).encode()
+        shared = {
+            "iiit5k_recogniser": {
+                "detector": {"file": "../detector.onnx", "sha256": config["detector"]["sha256"]},
+                "recogniser": {
+                    "file": "recogniser.onnx",
+                    "sha256": digest["models/iiit5k_recogniser/recogniser.onnx"],
+                },
+            },
+            "iiit5k_both": {
+                "detector": {
+                    "file": "detector.onnx",
+                    "sha256": digest["models/iiit5k_both/detector.onnx"],
+                },
+                "recogniser": {
+                    "file": "../iiit5k_recogniser/recogniser.onnx",
+                    "sha256": digest["models/iiit5k_recogniser/recogniser.onnx"],
+                },
+            },
+        }
+        for folder, mode_config in shared.items():
+            files[f"models/{folder}/config.json"] = json.dumps(mode_config).encode()
         for name, content in files.items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -190,6 +211,14 @@ class BuildTests(unittest.TestCase):
     def test_a_changed_model_or_checkpoint_is_refused(self):
         (self.root / "checkpoints" / "C.pt").write_bytes(b"other")
         with self.assertRaisesRegex(SystemExit, "C.pt does not match its checksum"):
+            self.build()
+
+    def test_every_mode_is_included_and_checked(self):
+        names = {name.split("/", 1)[1] for name in self.build().namelist()}
+        self.assertIn("models/iiit5k_both/detector.onnx", names)
+        self.assertIn("models/iiit5k_recogniser/config.json", names)
+        (self.root / "models" / "iiit5k_recogniser" / "recogniser.onnx").write_bytes(b"other")
+        with self.assertRaisesRegex(SystemExit, "recogniser.onnx does not match its checksum"):
             self.build()
 
 

@@ -1,0 +1,18 @@
+{
+  "pretrained": {
+    "crops": 200,
+    "words_found_iou_0_5_percent": 4.0,
+    "boxes_predicted": 98,
+    "precision_percent": 8.16,
+    "mean_best_iou": 0.045,
+    "crops_with_no_box": 166
+  },
+  "iiit5k_crops": {
+    "crops": 200,
+    "words_found_iou_0_5_percent": 87.5,
+    "boxes_predicted": 1471,
+    "precision_percent": 11.9,
+    "mean_best_iou": 0.706,
+    "crops_with_no_box": 1
+  }
+}

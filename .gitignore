@@ -23,7 +23,7 @@ __pycache__/
 /build/
 .pytest_cache/
 
-# Recreate with: python -m training.export_onnx
+# Recreate with: python -m training.export_onnx and python -m training.export_modes
 # Both must still be included in the submission ZIP.
-/models/*.onnx
+/models/**/*.onnx
 /checkpoints/

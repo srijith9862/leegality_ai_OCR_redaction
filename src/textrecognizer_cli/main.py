@@ -6,19 +6,27 @@ Exit codes: 0 = success, 1 = model or file-writing error, 2 = invalid input or u
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import sys
+from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from textrecognizer import (
+    EngineSettings,
     ImageError,
     OCREngine,
     OCRResult,
+    RuntimeOptions,
     TextRecognizerError,
     decode_png,
     encode_png,
 )
+from textrecognizer.modes import DEFAULT_MODE, MODES, mode_directory
+from textrecognizer.runtime import threads_per_worker
 
 from .safe_save import replace_files
 
@@ -28,6 +36,11 @@ DEFAULT_MODELS = Path(__file__).resolve().parents[2] / "models"
 def default_models() -> Path:
     """The models folder: TEXTRECOGNIZER_MODELS if set, otherwise the project's models/."""
     return Path(os.environ.get("TEXTRECOGNIZER_MODELS") or DEFAULT_MODELS)
+
+
+def default_mode() -> str:
+    """The mode: TEXTRECOGNIZER_MODE if set, otherwise the default mode."""
+    return os.environ.get("TEXTRECOGNIZER_MODE") or DEFAULT_MODE
 
 
 def output_paths(image_path: Path) -> tuple[Path, Path]:
@@ -81,6 +94,24 @@ def build_parser() -> argparse.ArgumentParser:
             "(default: TEXTRECOGNIZER_MODELS, or the project's models folder)"
         ),
     )
+    parser.add_argument(
+        "--mode",
+        choices=list(MODES),
+        default=default_mode(),
+        help=(
+            "which models to use, inside the models folder "
+            f"(default: TEXTRECOGNIZER_MODE, or {DEFAULT_MODE}, which scored best)"
+        ),
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help=(
+            "images to process at the same time, each in its own process with its own "
+            "copy of the models; the CPU threads are shared between them (default: 1)"
+        ),
+    )
     return parser
 
 
@@ -96,30 +127,95 @@ def allow_any_filename() -> None:
 
 
 def main(arguments: list[str] | None = None) -> int:
-    """Process each image in turn. Returns 0, or the exit code of the first failure.
+    """Process each image. Returns 0, or the exit code of the first failure.
 
     A failure with one image does not stop the others, except a model error, which
-    would affect them all.
+    would affect them all. With ``--workers`` above 1, images are processed in parallel,
+    and messages are still printed in the order the images were given.
     """
     allow_any_filename()
     args = build_parser().parse_args(arguments)
+    if args.workers < 1:
+        return _fail("--workers must be at least 1", 2)
+    workers = min(args.workers, len(args.images))
+    try:
+        folder = mode_directory(args.models, args.mode)
+    except TextRecognizerError as error:
+        return _fail(str(error), 1)
+    if workers > 1:
+        return _process_in_parallel(args.images, folder, workers)
+
     engine: OCREngine | None = None  # loaded on the first valid image
+
+    def load() -> OCREngine:
+        nonlocal engine
+        engine = engine or OCREngine.from_pretrained(folder)
+        return engine
+
     first_failure = 0
     for path in args.images:
-        try:
-            image = decode_png(path.read_bytes())
-        except OSError as error:
-            code = _fail(f"could not read {path}: {error.strerror or error}", 2)
-        except ImageError as error:
-            code = _fail(f"{path}: {error}", 2)
-        else:
-            try:
-                engine = engine or OCREngine.from_pretrained(args.models)
-            except TextRecognizerError as error:
-                return first_failure or _fail(str(error), 1)
-            code = _process(engine, image, path)
+        code, model_error = _process_file(path, load)
         first_failure = first_failure or code
+        if model_error:
+            break
     return first_failure
+
+
+def _process_in_parallel(paths: list[Path], folder: Path, workers: int) -> int:
+    first_failure = 0
+    with ProcessPoolExecutor(
+        workers, initializer=_start_worker, initargs=(folder, threads_per_worker(workers))
+    ) as pool:
+        for code, output, errors, model_error in pool.map(_work, paths):
+            sys.stdout.write(output)
+            sys.stderr.write(errors)
+            first_failure = first_failure or code
+            if model_error:
+                pool.shutdown(cancel_futures=True)
+                break
+    return first_failure
+
+
+_worker_folder = Path()
+_worker_threads = 1
+_worker_engine: OCREngine | None = None
+
+
+def _start_worker(folder: Path, threads: int) -> None:
+    global _worker_folder, _worker_threads
+    _worker_folder, _worker_threads = folder, threads
+    allow_any_filename()
+
+
+def _load_worker_engine() -> OCREngine:
+    global _worker_engine
+    if _worker_engine is None:
+        runtime = RuntimeOptions(threads=_worker_threads)
+        _worker_engine = OCREngine.from_pretrained(_worker_folder, EngineSettings(runtime=runtime))
+    return _worker_engine
+
+
+def _work(path: Path) -> tuple[int, str, str, bool]:
+    """Process one image in a worker, and return its messages for the main process."""
+    output, errors = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+        code, model_error = _process_file(path, _load_worker_engine)
+    return code, output.getvalue(), errors.getvalue(), model_error
+
+
+def _process_file(path: Path, load: Callable[[], OCREngine]) -> tuple[int, bool]:
+    """Return the exit code, and whether the models could not be loaded."""
+    try:
+        image = decode_png(path.read_bytes())
+    except OSError as error:
+        return _fail(f"could not read {path}: {error.strerror or error}", 2), False
+    except ImageError as error:
+        return _fail(f"{path}: {error}", 2), False
+    try:
+        engine = load()
+    except TextRecognizerError as error:
+        return _fail(str(error), 1), True
+    return _process(engine, image, path), False
 
 
 def _process(engine: OCREngine, image, path: Path) -> int:

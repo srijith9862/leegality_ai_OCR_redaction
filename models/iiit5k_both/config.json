@@ -1,0 +1,55 @@
+{
+  "detector": {
+    "architecture": "fast_base",
+    "file": "detector.onnx",
+    "sha256": "a1e4ea36481bedb9a7bb26b6150c2eb9c1fa7b2da172e310c3ade65167d6a6fc",
+    "input_size": [
+      1024,
+      1024
+    ],
+    "mean": [
+      0.798,
+      0.785,
+      0.772
+    ],
+    "std": [
+      0.264,
+      0.2749,
+      0.287
+    ],
+    "keep_aspect_ratio": true,
+    "symmetric_padding": true,
+    "output": "probability after pooling and sigmoid",
+    "binary_threshold": 0.1,
+    "box_threshold": 0.1,
+    "unclip_ratio": 1.0,
+    "weights": "detector_iiit5k.pt",
+    "weights_sha256": "cb885a4408c8f47479e0d59d950804f3a244c9dd4070fb4daf6d1d04c4949f16"
+  },
+  "recogniser": {
+    "architecture": "crnn_mobilenet_v3_large",
+    "weights": "B.pt",
+    "weights_sha256": "4f0bba99754f6f527694f873d2ca697b186beb61582e88ceeb494639e861eb6c",
+    "file": "../iiit5k_recogniser/recogniser.onnx",
+    "sha256": "1b84851f9b67f2c24f33c1622ca494ec9e0bd805bfaaffe12ff89b52aafc3c70",
+    "input_size": [
+      32,
+      128
+    ],
+    "mean": [
+      0.694,
+      0.695,
+      0.693
+    ],
+    "std": [
+      0.299,
+      0.296,
+      0.301
+    ],
+    "keep_aspect_ratio": true,
+    "symmetric_padding": false,
+    "vocab": "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~°£€¥¢฿àâéèêëîïôùûüçÀÂÉÈÊËÎÏÔÙÛÜÇ",
+    "ctc_blank_index": 126
+  },
+  "opset": 18
+}

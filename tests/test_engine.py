@@ -35,6 +35,7 @@ from textrecognizer import (
 from textrecognizer.config import load_model_config
 from textrecognizer.detection import find_boxes, remove_padding, to_pixel_boxes
 from textrecognizer.engine import reading_order
+from textrecognizer.modes import DEFAULT_MODE, MODES, mode_directory
 from textrecognizer.preprocessing import grayscale, scale, sharpen
 from textrecognizer.recognition import (
     decode_ctc,
@@ -665,6 +666,45 @@ class ModelConfigTests(unittest.TestCase):
             str(raised.exception),
             f"could not read the models in {self.folder}: Input/output error",
         )
+
+
+class ModeTests(unittest.TestCase):
+    def test_each_mode_is_a_folder_inside_the_models_folder(self):
+        models = Path("models")
+        self.assertEqual(mode_directory(models, DEFAULT_MODE), models)
+        self.assertEqual(mode_directory(models, "iiit5k-both"), models / "iiit5k_both")
+        with self.assertRaisesRegex(ModelError, "unknown mode 'x'; choose one of: default"):
+            mode_directory(models, "x")
+
+    def test_each_mode_has_its_settings_in_git(self):
+        for mode in MODES:
+            self.assertTrue((mode_directory(ROOT / "models", mode) / "config.json").is_file())
+
+    @unittest.skipUnless(
+        all(
+            (ROOT / "models" / name).exists()
+            for name in (
+                "detector.onnx",
+                "recogniser.onnx",
+                "iiit5k_recogniser/recogniser.onnx",
+                "iiit5k_both/detector.onnx",
+            )
+        ),
+        "the ONNX models for every mode are not in models/",
+    )
+    def test_every_mode_masks_every_word(self):
+        image = decode_png((ROOT / "samples" / "invoice.png").read_bytes())
+        words = OCREngine.from_pretrained(ROOT / "models").process(image).words
+        self.assertEqual(len(words), 27)
+        for mode in MODES:
+            if mode == DEFAULT_MODE:
+                continue
+            with self.subTest(mode=mode):
+                engine = OCREngine.from_pretrained(mode_directory(ROOT / "models", mode))
+                masked = engine.process(image).redaction_mask > 0
+                for word in words:
+                    top, left, bottom, right = word.bounding_box
+                    self.assertTrue(masked[top:bottom, left:right].all(), word.word)
 
 
 class SeparationTests(unittest.TestCase):

@@ -1,0 +1,141 @@
+{
+  "config": {
+    "input_size": 256,
+    "batch_size": 8,
+    "updates": 450,
+    "warmup_updates": 25,
+    "evaluate_every": 25,
+    "patience": 4,
+    "learning_rate": 0.0001,
+    "weight_decay": 0.0001,
+    "gradient_clip": 5.0,
+    "seed": 20261203
+  },
+  "threads": 4,
+  "torch": "2.15.0+cpu",
+  "crops": {
+    "train": 1800,
+    "val": 200
+  },
+  "pretrained_val_loss": 0.6519,
+  "finished": true,
+  "stopped_early": false,
+  "history": [
+    {
+      "update": 25,
+      "mean_train_loss": 0.5629,
+      "val_loss": 0.4545,
+      "minutes": 2.3
+    },
+    {
+      "update": 50,
+      "mean_train_loss": 0.3994,
+      "val_loss": 0.387,
+      "minutes": 4.5
+    },
+    {
+      "update": 75,
+      "mean_train_loss": 0.3902,
+      "val_loss": 0.3793,
+      "minutes": 6.6
+    },
+    {
+      "update": 100,
+      "mean_train_loss": 0.3824,
+      "val_loss": 0.3735,
+      "minutes": 8.7
+    },
+    {
+      "update": 125,
+      "mean_train_loss": 0.3847,
+      "val_loss": 0.369,
+      "minutes": 10.7
+    },
+    {
+      "update": 150,
+      "mean_train_loss": 0.3856,
+      "val_loss": 0.3675,
+      "minutes": 12.8
+    },
+    {
+      "update": 175,
+      "mean_train_loss": 0.364,
+      "val_loss": 0.3631,
+      "minutes": 14.9
+    },
+    {
+      "update": 200,
+      "mean_train_loss": 0.3577,
+      "val_loss": 0.3641,
+      "minutes": 16.9
+    },
+    {
+      "update": 225,
+      "mean_train_loss": 0.3632,
+      "val_loss": 0.3612,
+      "minutes": 18.9
+    },
+    {
+      "update": 250,
+      "mean_train_loss": 0.3607,
+      "val_loss": 0.36,
+      "minutes": 21.0
+    },
+    {
+      "update": 275,
+      "mean_train_loss": 0.3565,
+      "val_loss": 0.3575,
+      "minutes": 23.0
+    },
+    {
+      "update": 300,
+      "mean_train_loss": 0.3547,
+      "val_loss": 0.3572,
+      "minutes": 25.1
+    },
+    {
+      "update": 325,
+      "mean_train_loss": 0.3571,
+      "val_loss": 0.3564,
+      "minutes": 27.1
+    },
+    {
+      "update": 350,
+      "mean_train_loss": 0.3564,
+      "val_loss": 0.3556,
+      "minutes": 29.2
+    },
+    {
+      "update": 375,
+      "mean_train_loss": 0.3521,
+      "val_loss": 0.3552,
+      "minutes": 31.2
+    },
+    {
+      "update": 400,
+      "mean_train_loss": 0.3538,
+      "val_loss": 0.355,
+      "minutes": 33.3
+    },
+    {
+      "update": 425,
+      "mean_train_loss": 0.354,
+      "val_loss": 0.3549,
+      "minutes": 35.3
+    },
+    {
+      "update": 450,
+      "mean_train_loss": 0.3484,
+      "val_loss": 0.3549,
+      "minutes": 37.3
+    }
+  ],
+  "best": {
+    "update": 450,
+    "mean_train_loss": 0.3484,
+    "val_loss": 0.3549,
+    "minutes": 37.3
+  },
+  "updates_completed": 450,
+  "total_minutes": 37.4
+}

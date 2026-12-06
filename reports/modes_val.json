@@ -1,0 +1,130 @@
+{
+  "default": {
+    "iiit5k_val": {
+      "crops": 200,
+      "read_exact_percent": 2.0,
+      "read_ignore_case_percent": 2.0,
+      "word_fully_redacted_percent": 5.5,
+      "mean_image_masked_percent": 14.77
+    },
+    "cord_val": {
+      "split": "val",
+      "pages": 100,
+      "labelled_words": 2186,
+      "engine_words": 2435,
+      "iou_threshold": 0.5,
+      "detection": {
+        "precision": 86.57,
+        "recall": 96.43,
+        "f1": 91.24
+      },
+      "detection_and_exact_text": {
+        "precision": 82.46,
+        "recall": 91.86,
+        "f1": 86.91
+      },
+      "redaction": {
+        "words_measured": 2186,
+        "words_not_fully_covered": 2,
+        "words_not_fully_covered_percent": 0.09,
+        "words_untouched": 0,
+        "pages_with_a_word_not_fully_covered": 2,
+        "mean_page_masked_percent": 12.61,
+        "max_page_masked_percent": 29.97,
+        "pages_with_warning": 3
+      },
+      "seconds_per_page": {
+        "p50": 28.095,
+        "p95": 90.008
+      },
+      "limits": "CORD does not label all visible text. Precision may look too low, and redaction coverage cannot show missed text that has no label."
+    }
+  },
+  "iiit5k-recogniser": {
+    "iiit5k_val": {
+      "crops": 200,
+      "read_exact_percent": 1.5,
+      "read_ignore_case_percent": 2.0,
+      "word_fully_redacted_percent": 5.5,
+      "mean_image_masked_percent": 14.77
+    },
+    "cord_val": {
+      "split": "val",
+      "pages": 100,
+      "labelled_words": 2186,
+      "engine_words": 2388,
+      "iou_threshold": 0.5,
+      "detection": {
+        "precision": 88.27,
+        "recall": 96.43,
+        "f1": 92.17
+      },
+      "detection_and_exact_text": {
+        "precision": 79.73,
+        "recall": 87.1,
+        "f1": 83.25
+      },
+      "redaction": {
+        "words_measured": 2186,
+        "words_not_fully_covered": 2,
+        "words_not_fully_covered_percent": 0.09,
+        "words_untouched": 0,
+        "pages_with_a_word_not_fully_covered": 2,
+        "mean_page_masked_percent": 12.61,
+        "max_page_masked_percent": 29.97,
+        "pages_with_warning": 3
+      },
+      "seconds_per_page": {
+        "p50": 28.308,
+        "p95": 90.099
+      },
+      "limits": "CORD does not label all visible text. Precision may look too low, and redaction coverage cannot show missed text that has no label."
+    }
+  },
+  "iiit5k-both": {
+    "iiit5k_val": {
+      "crops": 200,
+      "read_exact_percent": 18.0,
+      "read_ignore_case_percent": 18.5,
+      "word_fully_redacted_percent": 94.0,
+      "mean_image_masked_percent": 97.94
+    },
+    "cord_val": {
+      "split": "val",
+      "pages": 100,
+      "labelled_words": 2186,
+      "engine_words": 5783,
+      "iou_threshold": 0.5,
+      "detection": {
+        "precision": 33.93,
+        "recall": 89.75,
+        "f1": 49.24
+      },
+      "detection_and_exact_text": {
+        "precision": 30.42,
+        "recall": 80.47,
+        "f1": 44.15
+      },
+      "redaction": {
+        "words_measured": 2186,
+        "words_not_fully_covered": 2,
+        "words_not_fully_covered_percent": 0.09,
+        "words_untouched": 0,
+        "pages_with_a_word_not_fully_covered": 2,
+        "mean_page_masked_percent": 97.66,
+        "max_page_masked_percent": 100.0,
+        "pages_with_warning": 99
+      },
+      "seconds_per_page": {
+        "p50": 40.91,
+        "p95": 141.817
+      },
+      "limits": "CORD does not label all visible text. Precision may look too low, and redaction coverage cannot show missed text that has no label."
+    }
+  },
+  "run": {
+    "workers": 6,
+    "threads_per_worker": 1,
+    "minutes": 83.8
+  }
+}
