@@ -141,5 +141,8 @@ check (`reports/detector_crops_test.json`).
   On the 4-core test laptop it was not faster: 8 copies of the sample invoice took
   176 s with 1 worker and 269 s with 8, and a repeat with 1 worker took 324 s, so these
   timings are unreliable. The default stays 1.
+- **Removed:** keeping the previous file's permissions when the CLI replaces a result.
+  It worked only on Linux and macOS, and its test ran only there. New results still get
+  the usual permissions for a new file on every system.
 - `training/evaluate_pipeline.py` was split into functions that score one page, so the
   mode comparison can score pages in parallel. Its report format did not change.

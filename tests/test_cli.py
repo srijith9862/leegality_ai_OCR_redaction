@@ -293,19 +293,6 @@ class CliTests(unittest.TestCase):
         data = json.loads((self.folder / "image_text.json").read_text(encoding="utf-8"))
         self.assertEqual(data, [])
 
-    @unittest.skipUnless(os.name == "posix", "file permissions are POSIX only")
-    def test_results_get_normal_file_permissions(self):
-        result = OCRResult([], np.full((8, 8, 3), 255, np.uint8))
-        previous = os.umask(0o022)
-        self.addCleanup(os.umask, previous)
-        self.assertEqual(self.run_with_result(result, "image.png")[0], 0)
-        for name in ("image_text.json", "image_redacted.png"):
-            self.assertEqual((self.folder / name).stat().st_mode & 0o777, 0o644)
-        # Saving again keeps the permissions that the files already have.
-        (self.folder / "image_text.json").chmod(0o640)
-        self.assertEqual(self.run_with_result(result, "image.png")[0], 0)
-        self.assertEqual((self.folder / "image_text.json").stat().st_mode & 0o777, 0o640)
-
     def test_unreadable_model_file_has_a_clear_message(self):
         image = self.folder / "image.png"
         image.write_bytes(encode_png(np.full((8, 8, 3), 255, np.uint8)))

@@ -10,7 +10,6 @@ import contextlib
 import errno
 import os
 import secrets
-import stat
 import sys
 from pathlib import Path
 
@@ -87,11 +86,6 @@ def _write_temporary(target: Path, data: bytes) -> Path:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())  # the data is on disk before any renaming
-        if os.name == "posix" and os.path.lexists(target):
-            # Keep the permissions of the file being replaced. Some file systems
-            # do not support this, which is not a reason to fail.
-            with contextlib.suppress(OSError):
-                os.chmod(path, stat.S_IMODE(target.stat().st_mode))
     except BaseException:
         with contextlib.suppress(OSError):
             path.unlink(missing_ok=True)
